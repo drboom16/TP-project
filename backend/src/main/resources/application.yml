@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: blitz-defence-backend
+
+  # In-memory H2 database. The console is handy for trainees learning JPA.
+  datasource:
+    url: jdbc:h2:mem:blitz;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+server:
+  port: 8080
+
+# CORS origin for the Vite dev server (see WebConfig).
+blitz:
+  cors:
+    allowed-origin: http://localhost:5173

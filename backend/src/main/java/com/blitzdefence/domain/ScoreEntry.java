@@ -1,0 +1,39 @@
+package com.blitzdefence.domain;
+
+/**
+ * A finished game's leaderboard entry.
+ *
+ * <p>TODO(trainee, Dev 3) — turn this into a JPA {@code @Entity}, using {@link GameSession} as
+ * the model:</p>
+ * <ul>
+ *   <li>annotate the class {@code @Entity};</li>
+ *   <li>add a generated {@code Long id} with {@code @Id} + {@code @GeneratedValue};</li>
+ *   <li>keep the no-args constructor JPA needs;</li>
+ *   <li>add a {@code recordedAt} timestamp via {@code @PrePersist} if you like.</li>
+ * </ul>
+ *
+ * <p>It is deliberately a plain class for now so the application still boots — Hibernate will
+ * reject an {@code @Entity} that has no {@code @Id}. Once it is a real entity, wire up
+ * {@code ScoreEntryRepository} and {@code ScoreController}.</p>
+ */
+public class ScoreEntry {
+
+    private Long id;
+    private String playerName;
+    private int waveReached;
+    private GameStatus finalStatus;
+
+    protected ScoreEntry() {
+    }
+
+    public ScoreEntry(String playerName, int waveReached, GameStatus finalStatus) {
+        this.playerName = playerName;
+        this.waveReached = waveReached;
+        this.finalStatus = finalStatus;
+    }
+
+    public Long getId() { return id; }
+    public String getPlayerName() { return playerName; }
+    public int getWaveReached() { return waveReached; }
+    public GameStatus getFinalStatus() { return finalStatus; }
+}

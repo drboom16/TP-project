@@ -1,0 +1,20 @@
+{
+  "name": "blitz-defence-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Phaser 3 client for Blitz Defence",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "phaser": "^3.80.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4",
+    "vite": "^5.4.8"
+  }
+}
