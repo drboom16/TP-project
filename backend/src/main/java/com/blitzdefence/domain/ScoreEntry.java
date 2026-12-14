@@ -3,7 +3,7 @@ package com.blitzdefence.domain;
 /**
  * A finished game's leaderboard entry.
  *
- * <p>TODO(trainee, Dev 3) — turn this into a JPA {@code @Entity}, using {@link GameSession} as
+ * <p>TODO(trainee 2 — persistence & API) — turn this into a JPA {@code @Entity}, using {@link GameSession} as
  * the model:</p>
  * <ul>
  *   <li>annotate the class {@code @Entity};</li>

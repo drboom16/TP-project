@@ -9,7 +9,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * TODO(trainee, Dev 2) — skeleton for the economy tests. Implement {@link EconomyService},
+ * TODO(trainee 1 — economy) — skeleton for the economy tests. Implement {@link EconomyService},
  * then remove the {@code @Disabled} annotations and flesh these out. The scenarios below are
  * the ones the spec cares about; add more.
  */

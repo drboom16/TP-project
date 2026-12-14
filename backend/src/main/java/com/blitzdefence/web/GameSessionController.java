@@ -57,12 +57,12 @@ public class GameSessionController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    // TODO(trainee, Dev 3): PATCH /api/sessions/{id}/advance
+    // TODO(trainee 2 — persistence & API): PATCH /api/sessions/{id}/advance
     //   Apply the result of a cleared wave: increment currentWave, persist the updated
     //   resource balances and baseHp, and flip status to WON when wave 10 is cleared or LOST
     //   when baseHp hits 0. Validate the request body with a DTO + @Valid, like startGame above.
 
-    // TODO(trainee, Dev 3): GET /api/sessions  (optionally filtered by ?status=)
+    // TODO(trainee 2 — persistence & API): GET /api/sessions  (optionally filtered by ?status=)
     //   Return a list of games. A derived query for the filter already exists on the
     //   repository: GameSessionRepository.findByStatus(...).
 }

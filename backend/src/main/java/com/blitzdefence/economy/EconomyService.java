@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * Runs production, upkeep and shortages at the end of a wave.
  *
- * <p>TODO(trainee, Dev 2) — this is the heart of the economy task and is intentionally left
+ * <p>TODO(trainee 1 — economy) — this is the heart of the economy task and is intentionally left
  * for you. The building blocks you need are already done: {@link ResourceBank}, {@link Cost},
  * {@link PlacedBuilding}, {@link PlacedGun} and every number in {@link GameConfig}.</p>
  *

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
  * Construction, upgrades, selling and repair costs.
  *
  * <p>MIXED — {@link #repairCost(int)} is DONE as a worked example of reading numbers from the
- * config. The rest are TODO(trainee, Dev 2). Keep all cost maths here and unit-test it.</p>
+ * config. The rest are TODO(trainee 1 — economy). Keep all cost maths here and unit-test it.</p>
  */
 @Service
 public class BuildService {

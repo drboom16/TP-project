@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Leaderboard endpoints.
  *
- * <p>TODO(trainee, Dev 3) — implement once {@code ScoreEntry} + {@code ScoreEntryRepository}
+ * <p>TODO(trainee 2 — persistence & API) — implement once {@code ScoreEntry} + {@code ScoreEntryRepository}
  * are real. Inject the repository (constructor injection, like {@link ConfigController} and
  * {@link GameSessionController}), then:</p>
  * <ul>

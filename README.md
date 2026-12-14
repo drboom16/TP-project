@@ -80,5 +80,7 @@ TP-project/
 
 ## What is already done vs. what trainees build
 
-Look for `// DONE` (worked examples to copy the pattern from) and `// TODO(trainee)`
-(the work to do). See [`docs/TRAINEE_TASKS.md`](docs/TRAINEE_TASKS.md).
+Two trainees build the backend (Java/Spring Boot/JUnit) and two leads build the frontend
+(TypeScript/Phaser). Look for `// DONE` (worked examples to copy the pattern from),
+`// TODO(trainee N ...)` (backend work) and `// TODO(lead N ...)` (frontend work). See
+[`docs/TRAINEE_TASKS.md`](docs/TRAINEE_TASKS.md).

@@ -24,5 +24,5 @@ export function fetchWave(waveNumber: number): Promise<Wave> {
   return getJson<Wave>(`/waves/${waveNumber}`);
 }
 
-// TODO(trainee, Dev 3): add startGame(playerName) -> POST /api/sessions, and
-// submitScore(...) -> POST /api/scores once those endpoints exist.
+// TODO(lead 1): add startGame(playerName) -> POST /api/sessions, and
+// submitScore(...) -> POST /api/scores once Trainee 2 builds those endpoints.

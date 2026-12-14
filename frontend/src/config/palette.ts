@@ -1,4 +1,4 @@
-// DONE — one place for the colour scheme (KIOMET-like flat colours). Developer 4 can refine.
+// DONE — one place for the colour scheme (KIOMET-like flat colours). Lead 2 can refine.
 export const Palette = {
   background: 0x0b0f14,
   corridor: 0x15202b,
