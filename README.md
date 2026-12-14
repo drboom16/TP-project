@@ -1,8 +1,11 @@
 # Blitz Defence
 
-A pixel-art tower-defence training project. It is the Blitz, 1940–41: German bombers fly up
-the Thames corridor toward your base, five defence lines of anti-aircraft guns stand in the
-way, and behind the base you run the farms, mines and mills that keep the guns supplied.
+A pixel-art tower-defence training project. It is the Blitz, 1940–41: German bombers follow
+a road across the countryside toward London, anti-aircraft guns and supply plants sit on the
+grass, and the farms, mines and mills keep the guns fed.
+
+The battlefield (map, pixel art, command shell) lives in the frontend and runs without the
+backend. Rule numbers still come from `GET /api/config` when that service is up.
 
 See [`docs/SPEC.md`](docs/SPEC.md) for the full game design and
 [`docs/TRAINEE_TASKS.md`](docs/TRAINEE_TASKS.md) for who builds what.

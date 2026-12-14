@@ -98,10 +98,13 @@ the remaining power until it is used up.
 
 ## Interface
 
+The play view is the countryside battlefield in the frontend (`frontend/src/map/campaign.ts`),
+not the five-line corridor. The numbers in this document are unchanged and still live in
+`GameConfig.java`.
+
 - **Top bar**: gold, steel, coal, food, wave number and base HP.
-- **Centre**: the corridor, five lines with HP bars and gun slots, then the base.
-- **Building area**: plots behind the base.
-- **Side panel**: build, upgrade, sell and repair for whatever is selected, with costs.
+- **Centre**: 32×18 map, road, river, guns and plants on grass, London at the end of the road.
+- **Bottom panel**: build, upgrade, sell and repair for whatever is selected, with costs.
 - **Controls**: Start wave, pause and 2× speed. A game-over screen offers restart.
 
 ## Milestones

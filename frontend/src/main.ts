@@ -1,18 +1,18 @@
 import Phaser from "phaser";
+import { activeMap } from "./map/maps";
 import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
-
-// DONE — the Phaser bootstrap. KIOMET-ish dark palette; pixel-art friendly (no anti-alias).
-export const GAME_WIDTH = 1280;
-export const GAME_HEIGHT = 720;
+import "./shell/shell.css";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  parent: "game",
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
-  backgroundColor: "#0b0f14",
+  parent: "battlefield",
+  width: activeMap.cols * activeMap.tile,
+  height: activeMap.rows * activeMap.tile,
+  backgroundColor: "#0E1A11",
   pixelArt: true,
+  banner: false,
+  scale: { mode: Phaser.Scale.NONE },
   scene: [BootScene, GameScene],
 };
 

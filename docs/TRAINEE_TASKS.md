@@ -16,8 +16,8 @@ the frontend** (TypeScript / Phaser).
 | --- | --- | --- |
 | **Trainee 1** | Economy & buildings | `backend/.../economy/` |
 | **Trainee 2** | Persistence & REST API | `backend/.../web/`, `backend/.../domain/`, `backend/.../repository/` |
-| **Lead 1** | Map, combat & game flow | `frontend/src/scenes/`, `frontend/src/api/` |
-| **Lead 2** | Interface & art | `frontend/src/scenes/`, `frontend/src/config/palette.ts` |
+| **Lead 1** | Map, combat & game flow | `frontend/src/scenes/`, `frontend/src/api/`, `frontend/src/map/` |
+| **Lead 2** | Interface & art | `frontend/src/shell/`, `frontend/src/render/`, `frontend/src/config/palette.ts` |
 
 Everything compiles and `mvn test` / `npm run build` are green today. Keep them green.
 
@@ -96,9 +96,16 @@ and good-looking. Numbers and server-side rules come from the backend — fetch 
 re-hardcode them. The backend `combat` package is a working reference for the combat rules you
 are rendering.
 
+The battlefield is already built and replaces the old five-line corridor: a 32×18 countryside
+map (`frontend/src/map/campaign.ts`) with a road, a river and bridge, scenery, and London at the
+end of the road, drawn as pixel art in `frontend/src/render/`. The HTML top bar and bottom
+command panel live in `frontend/src/shell/`. Building, selling, upgrading and repair work against
+a local preview in `frontend/src/state/board.ts` until the session endpoints exist. It runs
+without the backend. Build on it; do not redraw the corridor.
+
 ## Lead 1 — map, combat & game flow
 
-Files: `frontend/src/scenes/GameScene.ts` (placeholder board already drawn),
+Files: `frontend/src/scenes/GameScene.ts`, `frontend/src/state/board.ts`,
 `frontend/src/api/client.ts`.
 
 > **Reference:** the backend `combat` package models one bomber vs one gun end to end — damage,
@@ -106,11 +113,12 @@ Files: `frontend/src/scenes/GameScene.ts` (placeholder board already drawn),
 > rules in the Phaser simulation (or call the backend); the numbers for all three bomber/gun
 > types are already in the config.
 
-- Build the corridor, lines, gun slots and base out of the placeholder shapes.
-- Spawn and move bombers from a wave list (`GET /api/waves/{n}` via `fetchWave`).
-- Add gun range, targeting (bomber **furthest along** the corridor), reload and damage.
-- Apply bomb damage and destroy lines.
-- Emit events for: kill, line destroyed, base destroyed, wave cleared.
+- Start a wave from `Board.beginWave()`: fetch it with `fetchWave` and fly bombers along
+  `activeMap.path`, the road cell by cell, bridge included.
+- Guns already aim at the three showcase bombers. Replace that with live targets: range,
+  targeting (bomber **furthest along** the path), reload and damage via `gunCombat`.
+- Apply bomb damage to London.
+- Emit events for: kill, base damaged, base destroyed, wave cleared.
 - Run the build↔wave turn loop, win (wave 10), loss (base HP 0), restart, and the Start/Pause/
   2× controls. Wire the client to the economy and session endpoints the trainees build.
 - Playtest and tune numbers (in `GameConfig.java`, together with the trainees).
@@ -119,12 +127,13 @@ Files: `frontend/src/scenes/GameScene.ts` (placeholder board already drawn),
 
 ## Lead 2 — interface & art
 
-Files: `frontend/src/scenes/GameScene.ts`, `frontend/src/config/palette.ts`.
+Files: `frontend/src/shell/hud.ts`, `frontend/src/render/sprites.ts`,
+`frontend/src/config/palette.ts`.
 
-- Build a live top bar, side panel (build/upgrade/sell/repair with costs and a reason when an
-  action is unavailable), plots and controls.
-- Show range circles and HP bars.
-- Draw sprites for three bombers, three guns, four buildings, lines and base. Start with the
-  coloured shapes already there so nobody waits on art.
-- Add title and game-over screens.
+The top bar, bottom panel (build/upgrade/sell/repair with costs and a reason when an action is
+unavailable), range circles, and sprites for every bomber, gun, plant and London are done.
+
+- Bind the bar and panel to the live session once Lead 1 wires it, in place of the preview.
+- Show HP bars on London and on bombers once combat reports them.
+- Add title and game-over screens (restart, or continue endless after wave 10).
 - **Done when:** a new player can play without instructions.
