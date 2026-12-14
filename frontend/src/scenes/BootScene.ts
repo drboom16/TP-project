@@ -1,11 +1,12 @@
 import Phaser from "phaser";
 import { fetchConfig } from "../api/client";
+import { fallbackConfig } from "../config/fallbackConfig";
 import { Palette } from "../config/palette";
+import type { GameConfig } from "../config/types";
 
 /**
- * DONE — loads the game config from the backend before the game starts, then hands off to the
- * GameScene. This is the pattern for anything that must be ready before play: fetch it here,
- * stash it in the scene registry, then start the next scene.
+ * Loads rule numbers, then opens the battlefield. The map itself does not come
+ * from the backend. If the API is down, local rules keep the shell usable.
  */
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -14,26 +15,35 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
-    const label = this.add
-      .text(width / 2, height / 2, "Loading Blitz Defence…", {
+    this.add
+      .text(width / 2, height / 2, "Loading battlefield…", {
         color: Palette.text,
+        fontFamily: "Courier Prime, Courier New, monospace",
         fontSize: "24px",
       })
       .setOrigin(0.5);
+    void this.boot();
+  }
 
-    fetchConfig()
-      .then((config) => {
-        // Registry is shared across scenes; GameScene reads it from here.
-        this.registry.set("config", config);
-        this.scene.start("Game");
-      })
-      .catch((err: unknown) => {
-        label.setText(
-          "Could not reach the backend.\nStart it with `cd backend && ./run.sh`,\nthen reload.",
-        );
-        label.setColor("#d9534f");
-        // eslint-disable-next-line no-console
-        console.error(err);
-      });
+  private async boot(): Promise<void> {
+    await Promise.race([
+      document.fonts.load("16px Courier Prime"),
+      new Promise((resolve) => window.setTimeout(resolve, 1200)),
+    ]).catch(() => undefined);
+
+    try {
+      const config = await Promise.race([
+        fetchConfig(),
+        new Promise<GameConfig>((_resolve, reject) => {
+          window.setTimeout(() => reject(new Error("config timeout")), 2000);
+        }),
+      ]);
+      this.registry.set("config", config);
+    } catch (err) {
+      console.info("Blitz Defence is using local rules until the backend is up.");
+      console.info(err);
+      this.registry.set("config", fallbackConfig);
+    }
+    this.scene.start("Game");
   }
 }

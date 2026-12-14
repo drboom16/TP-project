@@ -1,168 +1,398 @@
 import Phaser from "phaser";
 import type { GameConfig } from "../config/types";
-import { Palette } from "../config/palette";
-import { fetchWave } from "../api/client";
+import { activeMap } from "../map/maps";
+import type { PlacedScenery } from "../map/types";
+import { ANCHORS, registerTextures } from "../render/sprites";
+import { paintMap, paintRiverCells } from "../render/terrain";
+import { mountHud } from "../shell/hud";
+import {
+  Board,
+  type Occupant,
+  buildingSpec,
+  gunCombat,
+  productionPreview,
+} from "../state/board";
+
+interface Actor {
+  role: "scenery" | "gun" | "plant" | "bomber" | "base";
+  c: number;
+  r: number;
+  root: Phaser.GameObjects.Container;
+  cx: number;
+  cy: number;
+  pathIndex?: number;
+  range?: number;
+  barrel?: Phaser.GameObjects.Image;
+  lock?: Phaser.GameObjects.Image;
+  tick?: (elapsed: number) => void;
+}
+
+const TILE = activeMap.tile;
 
 /**
- * The main play scene.
+ * Battlefield. The road, river, and landmarks come from the map config.
+ * Placements and stock are a local preview until a session API exists.
  *
- * MIXED — this draws a working placeholder board out of coloured shapes so nobody waits on
- * art (as the spec asks). The real gameplay is left for the team:
- *
- *  - TODO(lead 1 — map, combat & flow): spawn/move bombers along the corridor, gun range,
- *    targeting (furthest-along bomber), reload, damage, bomb damage, destroying lines, the
- *    kill / line-destroyed / base-destroyed / wave-cleared events, the build↔wave turn loop,
- *    win at wave 10, loss at base HP 0, restart, and wiring the backend economy/sessions.
- *  - TODO(lead 2 — interface & art): a real top bar, side panel for build/upgrade/sell/repair
- *    with costs and "why disabled" reasons, range circles, HP bars, sprites for the three
- *    bombers, three guns, four buildings, lines and base, plus title/game-over.
- *
- * Everything below is deliberately simple; replace it freely.
+ *  - TODO(lead 1 — combat & flow): on Start Wave, fetch the wave with `fetchWave` and fly
+ *    bombers along `activeMap.path` (bridge included). Mirror the backend `combat` rules for
+ *    range, reload, damage and furthest-along targeting; then run the build↔wave loop.
+ *  - TODO(lead 2 — interface): HP bars on the base and bombers, title and game-over screens.
  */
 export class GameScene extends Phaser.Scene {
-  private config!: GameConfig;
+  private board!: Board;
+  private actors: Actor[] = [];
+  private overlay!: Phaser.GameObjects.Graphics;
+  private ground!: CanvasRenderingContext2D;
+  private groundTex!: Phaser.Textures.CanvasTexture;
+  private seenRevision = -1;
+  private elapsed = 0;
+  private riverMs = 0;
+  private riverPhase = 0;
+  private paused = false;
+  private speed: 1 | 2 = 1;
+  private refreshHud: () => void = () => {};
 
   constructor() {
     super("Game");
   }
 
   create(): void {
-    this.config = this.registry.get("config") as GameConfig;
+    const config = this.registry.get("config") as GameConfig;
+    this.board = new Board(config, activeMap);
+    registerTextures(this);
+    this.drawGround();
+    this.overlay = this.add.graphics().setDepth(1000);
+    this.cameras.main.roundPixels = true;
 
-    this.drawTopBar();
-    this.drawCorridor();
-    this.drawPlots();
-    this.drawControls();
-    this.drawWaveBombers();
+    const hud = mountHud({
+      board: this.board,
+      paused: () => this.paused,
+      speed: () => this.speed,
+      onPause: () => {
+        this.paused = !this.paused;
+        this.applyClock();
+      },
+      onSpeed: () => {
+        this.speed = this.speed === 1 ? 2 : 1;
+        this.applyClock();
+      },
+      onStartWave: () => this.board.beginWave(),
+      onChange: () => this.syncFromBoard(),
+    });
+    this.refreshHud = hud.refresh;
+    this.applyClock();
+    this.syncFromBoard();
+
+    this.input.setDefaultCursor("pointer");
+    this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      const c = Math.floor(pointer.worldX / TILE);
+      const r = Math.floor(pointer.worldY / TILE);
+      this.board.select(c, r);
+      this.syncFromBoard();
+    });
   }
 
-  /**
-   * DONE (end-to-end demo) — the complete chain for rendering a backend entity in the UI:
-   * fetch the wave from the Java backend (GET /api/waves/1), then draw one marker per bomber,
-   * coloured/sized by type. This is the pattern Lead 1 extends into real spawning + movement.
-   */
-  private drawWaveBombers(): void {
-    const colour: Record<string, number> = {
-      light: 0xf2c14e,
-      standard: 0xe8863a,
-      heavy: 0xd9534f,
+  update(time: number, delta: number): void {
+    void time;
+    const step = delta * this.time.timeScale;
+    if (step <= 0) return;
+    this.elapsed += step;
+    this.riverMs += step;
+    if (this.riverMs >= 520) {
+      this.riverMs = 0;
+      this.riverPhase = (this.riverPhase + 1) % 4;
+      paintRiverCells(this.ground, activeMap, this.riverPhase);
+      this.groundTex.refresh();
+    }
+    for (const actor of this.actors) actor.tick?.(this.elapsed);
+  }
+
+  private applyClock(): void {
+    this.time.timeScale = this.paused ? 0 : this.speed;
+  }
+
+  private syncFromBoard(): void {
+    if (this.seenRevision !== this.board.revision) {
+      this.seenRevision = this.board.revision;
+      this.syncActors();
+    }
+    this.drawSelection();
+    this.refreshHud();
+  }
+
+  private drawGround(): void {
+    const canvas = document.createElement("canvas");
+    canvas.width = activeMap.cols * TILE;
+    canvas.height = activeMap.rows * TILE;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not draw the map");
+    paintMap(ctx, activeMap, 0);
+    const texture = this.textures.addCanvas("ground", canvas);
+    if (!texture) throw new Error("Could not store the map texture");
+    texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.ground = ctx;
+    this.groundTex = texture;
+    this.add.image(0, 0, "ground").setOrigin(0, 0).setDepth(0);
+  }
+
+  private syncActors(): void {
+    this.tweens.killAll();
+    for (const actor of this.actors) actor.root.destroy();
+    this.actors = [];
+    for (const scenery of activeMap.scenery) this.addScenery(scenery);
+    this.board.occupants.forEach((unit, index) => {
+      if (unit.kind === "gun") this.addGun(unit);
+      else this.addPlant(unit, index);
+    });
+    if (this.board.phase === "build") {
+      for (const bomber of activeMap.bombers) this.addBomber(bomber.specId, bomber.c, bomber.r, bomber.pathIndex);
+    }
+    this.addBase();
+  }
+
+  private addScenery(item: PlacedScenery): void {
+    const homeX = item.c * TILE;
+    const homeY = item.r * TILE;
+    const root = this.add.container(homeX, homeY);
+    const image = this.add.image(0, 0, `${item.kind}-${item.variant}`).setOrigin(0, 0);
+    if (item.drawScale !== 1) image.setScale(item.drawScale);
+    root.add(image);
+    root.setDepth(layerDepth(item.r, item.h, item.kind === "peak" ? 1 : item.kind === "crag" ? 2 : item.kind === "bush" ? 3 : 4));
+    const actor: Actor = { role: "scenery", c: item.c, r: item.r, root, cx: homeX + (item.w * TILE) / 2, cy: homeY + item.h * TILE - 8 };
+    if (item.kind === "tree" || item.kind === "bush") {
+      const sway = item.kind === "tree" ? 1.5 : 1;
+      actor.tick = (elapsed) => {
+        root.x = homeX + Math.sin(elapsed / 520 + item.c) * sway;
+      };
+    }
+    this.actors.push(actor);
+  }
+
+  private addGun(unit: Occupant): void {
+    const combat = gunCombat(unit, this.board.config);
+    const dry = productionPreview(this.board).dry.has(`${unit.c},${unit.r}`);
+    const root = this.add.container(unit.c * TILE, unit.r * TILE);
+    const pit = this.add.image(0, 0, "gun-pit").setOrigin(0, 0);
+    const barrel = this.add.image(ANCHORS.barrel.x, ANCHORS.barrel.y, `barrel-${unit.specId}`).setOrigin(0.5, 1);
+    const rim = this.add.graphics();
+    rim.lineStyle(2, dry ? 0xc94a42 : 0x88c999, 1);
+    rim.strokeCircle(TILE / 2, TILE / 2, 15);
+    const lock = this.add.image(6, 6, "lock-dot").setOrigin(0, 0).setVisible(false);
+    root.add([pit, barrel, rim, lock]);
+    root.setDepth(layerDepth(unit.r, 1, 6));
+    const actor: Actor = {
+      role: "gun",
+      c: unit.c,
+      r: unit.r,
+      root,
+      cx: unit.c * TILE + TILE / 2,
+      cy: unit.r * TILE + TILE / 2,
+      range: combat.range,
+      barrel,
+      lock,
     };
-    const radius: Record<string, number> = { light: 7, standard: 10, heavy: 15 };
-
-    fetchWave(1)
-      .then((wave) => {
-        this.add.text(
-          48,
-          52,
-          `Wave ${wave.waveNumber}: ${wave.typeSequence.length} bombers — from GET /api/waves/${wave.waveNumber}`,
-          { color: Palette.text, fontSize: "13px" },
-        );
-
-        const startX = 70;
-        const topY = 120;
-        wave.typeSequence.forEach((type, i) => {
-          const x = startX + (i % 8) * 34;
-          const y = topY + Math.floor(i / 8) * 46;
-          const dot = this.add.circle(x, y, radius[type] ?? 8, colour[type] ?? 0xffffff);
-          // A gentle drift to the right so it reads as "flying up the corridor".
-          this.tweens.add({ targets: dot, x: x + 60, duration: 1600, yoyo: true, repeat: -1 });
-        });
-      })
-      .catch((err: unknown) => {
-        // eslint-disable-next-line no-console
-        console.error("Could not load wave", err);
-      });
+    actor.tick = (elapsed) => this.aim(actor, elapsed);
+    this.actors.push(actor);
   }
 
-  // ----- Placeholder rendering (DONE as a starting point) --------------------------------
+  private addPlant(unit: Occupant, index: number): void {
+    const spec = buildingSpec(this.board.config, unit.specId);
+    const root = this.add.container(unit.c * TILE, unit.r * TILE);
+    root.add(this.add.image(0, 0, "plot").setOrigin(0, 0));
+    root.setDepth(layerDepth(unit.r, 1, 5));
+    const actor: Actor = {
+      role: "plant",
+      c: unit.c,
+      r: unit.r,
+      root,
+      cx: unit.c * TILE + TILE / 2,
+      cy: unit.r * TILE + TILE / 2,
+    };
 
-  private drawTopBar(): void {
-    const { width } = this.scale;
-    this.add.rectangle(0, 0, width, 44, 0x11191f).setOrigin(0, 0);
-
-    const stock = this.config.startingStock;
-    const line = `GOLD ${stock.gold}    STEEL ${stock.steel}    COAL ${stock.coal}    FOOD ${stock.food}    WAVE 1/10    BASE HP ${this.config.baseHp}`;
-    this.add.text(16, 12, line, { color: Palette.accent, fontSize: "18px" });
-
-    // TODO(lead 2): make these live — bind to real game state and update each turn.
-  }
-
-  private drawCorridor(): void {
-    const left = 40;
-    const right = 1240;
-    const top = 70;
-    const bottom = 520;
-
-    this.add
-      .rectangle(left, top, right - left, bottom - top, Palette.corridor)
-      .setOrigin(0, 0);
-
-    const lines = this.config.defenceLines;
-    const usableWidth = right - left - 120; // leave room for the base on the right
-    const gap = usableWidth / lines.count;
-
-    for (let i = 0; i < lines.count; i++) {
-      const x = left + 40 + i * gap;
-      this.drawDefenceLine(x, top + 20, bottom - top - 40, i + 1, lines.gunSlotsPerLine);
+    if (spec.id === "farm") {
+      const primary = this.add.image(0, 0, "plant-farm").setOrigin(0, 0);
+      const sway = this.add.image(0, 0, "plant-farm-b").setOrigin(0, 0);
+      const vane = this.add.image(ANCHORS.vane.x, ANCHORS.vane.y, "vane").setOrigin(0.5, 0.5);
+      root.add([primary, sway, vane]);
+      actor.tick = (elapsed) => {
+        const frame = Math.floor(elapsed / 700) % 2 === 1;
+        primary.setVisible(!frame);
+        sway.setVisible(frame);
+        vane.rotation = elapsed / 480;
+        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
+      };
+    } else if (spec.id === "coal_mine") {
+      const mine = this.add.image(0, 0, "plant-coal").setOrigin(0, 0);
+      const cart = this.add.image(8, ANCHORS.cart.y, "cart").setOrigin(0, 0.5);
+      root.add([mine, cart]);
+      actor.tick = (elapsed) => {
+        const t = (elapsed % 1600) / 1600;
+        const ping = t < 0.5 ? t * 2 : (1 - t) * 2;
+        cart.x = 6 + ping * 16;
+        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
+      };
+    } else if (spec.id === "steel_mill") {
+      const mill = this.add.image(0, 0, "plant-steel").setOrigin(0, 0);
+      const fireA = this.add.image(ANCHORS.fire.x, ANCHORS.fire.y, "fire-a").setOrigin(0, 0);
+      const fireB = this.add.image(ANCHORS.fire.x, ANCHORS.fire.y, "fire-b").setOrigin(0, 0);
+      root.add([mill, fireA, fireB]);
+      let nextSmoke = 400 + index * 200;
+      actor.tick = (elapsed) => {
+        const hot = Math.floor(elapsed / 180) % 2 === 1;
+        fireA.setVisible(!hot);
+        fireB.setVisible(hot);
+        if (elapsed >= nextSmoke) {
+          nextSmoke = elapsed + 700;
+          this.puff(root.x + ANCHORS.stack.x, root.y + ANCHORS.stack.y, 0xd6d3d1);
+          this.puff(root.x + 28, root.y + ANCHORS.stack.y, 0xd6d3d1);
+        }
+        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
+      };
+    } else {
+      const refinery = this.add.image(0, 0, "plant-gold").setOrigin(0, 0);
+      root.add(refinery);
+      let nextSteam = 300 + index * 200;
+      actor.tick = (elapsed) => {
+        if (elapsed >= nextSteam) {
+          nextSteam = elapsed + 500;
+          this.puff(root.x + ANCHORS.steam.x, root.y + ANCHORS.steam.y, 0xfde68a);
+        }
+        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
+      };
     }
-
-    // Base on the far right.
-    this.add.rectangle(right - 70, top + 20, 50, bottom - top - 40, Palette.base).setOrigin(0, 0);
-    this.add.text(right - 70, bottom + 4, "BASE", { color: Palette.text, fontSize: "14px" });
-
-    // TODO(lead 1): bombers enter from the left and fly right toward the base.
+    this.actors.push(actor);
   }
 
-  private drawDefenceLine(
-    x: number,
-    y: number,
-    height: number,
-    index: number,
-    slots: number,
-  ): void {
-    this.add.rectangle(x, y, 24, height, Palette.line).setOrigin(0, 0);
-    this.add.text(x - 2, y - 18, `L${index}`, { color: Palette.text, fontSize: "14px" });
-
-    // Gun slots down the line.
-    const slotGap = height / slots;
-    for (let s = 0; s < slots; s++) {
-      this.add
-        .rectangle(x + 30, y + s * slotGap + slotGap / 2 - 10, 20, 20, Palette.slotEmpty)
-        .setOrigin(0, 0);
-    }
-
-    // TODO(lead 2): draw the line's HP bar; grey it out / recolour when destroyed.
-    // TODO(lead 1): clicking a slot should let the player build/select a gun.
+  private addBomber(specId: string, c: number, r: number, pathIndex: number): void {
+    const homeY = r * TILE;
+    const root = this.add.container(c * TILE, homeY);
+    root.add(this.add.image(0, 0, `bomber-${specId}`).setOrigin(0, 0));
+    root.setDepth(layerDepth(r, 1, 7));
+    const actor: Actor = {
+      role: "bomber",
+      c,
+      r,
+      root,
+      cx: c * TILE + TILE / 2,
+      cy: r * TILE + TILE / 2,
+      pathIndex,
+    };
+    actor.tick = (elapsed) => {
+      root.y = homeY + Math.sin(elapsed / 280 + pathIndex) * 1.5;
+    };
+    this.actors.push(actor);
   }
 
-  private drawPlots(): void {
-    const top = 540;
-    this.add.text(16, top - 24, "Supply (plots)", { color: Palette.text, fontSize: "16px" });
-    for (let i = 0; i < 8; i++) {
-      this.add.rectangle(16 + i * 110, top, 96, 140, Palette.plot).setOrigin(0, 0);
-    }
-    // TODO(lead 2): place farms/mines/mills/refineries here and show output (output numbers
-    // come from the backend economy that Trainee 1 builds).
-  }
-
-  private drawControls(): void {
-    const y = 700;
-    this.makeButton(1040, y - 24, "START WAVE", () => {
-      // TODO(lead 1): kick off the wave phase (fetch the wave, spawn the bombers).
-    });
-    this.makeButton(1150, y - 24, "PAUSE", () => {
-      // TODO(lead 1): pause/resume the simulation.
-    });
-    this.makeButton(1220, y - 24, "2x", () => {
-      // TODO(lead 1): toggle 2x speed (this.time.timeScale / physics timeScale).
+  private addBase(): void {
+    const { base } = activeMap;
+    const root = this.add.container(base.c * TILE, base.r * TILE);
+    root.add(this.add.image(-12, -20, "base").setOrigin(0, 0));
+    root.setDepth(layerDepth(base.r + 1, 1, 12));
+    this.actors.push({
+      role: "base",
+      c: base.c,
+      r: base.r,
+      root,
+      cx: base.c * TILE + TILE / 2,
+      cy: base.r * TILE + TILE / 2,
     });
   }
 
-  private makeButton(x: number, y: number, label: string, onClick: () => void): void {
+  private aim(gun: Actor, elapsed: number): void {
+    if (!gun.barrel) return;
+    const target = this.furthestBomber(gun);
+    const desired = target
+      ? Phaser.Math.Angle.Between(gun.cx, gun.cy, target.cx, target.cy) + Math.PI / 2
+      : Math.sin(elapsed / 700 + gun.c) * 0.45;
+    gun.barrel.rotation = Phaser.Math.Angle.RotateTo(gun.barrel.rotation, desired, 0.08);
+    gun.lock?.setVisible(target !== undefined);
+  }
+
+  private furthestBomber(gun: Actor): Actor | undefined {
+    if (gun.range === undefined) return undefined;
+    const reach = gun.range * TILE;
+    let best: Actor | undefined;
+    for (const actor of this.actors) {
+      if (actor.role !== "bomber" || actor.pathIndex === undefined) continue;
+      if (Phaser.Math.Distance.Between(gun.cx, gun.cy, actor.cx, actor.cy) > reach) continue;
+      if (!best || actor.pathIndex > (best.pathIndex ?? -1)) best = actor;
+    }
+    return best;
+  }
+
+  private popupAt = new Map<string, number>();
+
+  private maybePopup(actor: Actor, resource: string, amount: number, index: number, elapsed: number): void {
+    if (this.board.phase !== "build") return;
+    const id = `${actor.c},${actor.r}`;
+    const due = this.popupAt.get(id) ?? 500 + index * 1100;
+    if (elapsed < due) {
+      if (!this.popupAt.has(id)) this.popupAt.set(id, due);
+      return;
+    }
+    this.popupAt.set(id, elapsed + 4800);
+    const colors: Record<string, string> = {
+      GOLD: "#E6B34B",
+      STEEL: "#EDE6D6",
+      COAL: "#D6D3D1",
+      FOOD: "#6EE787",
+    };
+    this.floatText(actor.cx, actor.cy - 6, `+${Math.round(amount).toLocaleString("en-US")} ${resource}`, colors[resource] ?? "#EDE6D6");
+  }
+
+  private floatText(x: number, y: number, message: string, color: string): void {
     const text = this.add
-      .text(x, y, label, { color: Palette.text, backgroundColor: "#1d2933", fontSize: "16px" })
-      .setPadding(8, 6, 8, 6)
-      .setInteractive({ useHandCursor: true });
-    text.on("pointerdown", onClick);
+      .text(x, y, message, {
+        fontFamily: "Courier Prime, Courier New, monospace",
+        fontSize: "12px",
+        fontStyle: "bold",
+        color,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(2000);
+    this.tweens.add({
+      targets: text,
+      y: y - 26,
+      alpha: 0,
+      duration: 1100,
+      onComplete: () => text.destroy(),
+    });
   }
+
+  private puff(x: number, y: number, tint: number): void {
+    const puff = this.add.image(x, y, "puff").setTint(tint).setDepth(1800);
+    this.tweens.add({
+      targets: puff,
+      y: y - 16,
+      alpha: 0,
+      duration: 900,
+      onComplete: () => puff.destroy(),
+    });
+  }
+
+  private drawSelection(): void {
+    const selection = this.board.selection;
+    this.overlay.clear();
+    if (selection.kind === "gun") {
+      const unit = this.board.selectedUnit();
+      if (unit) {
+        const range = gunCombat(unit, this.board.config).range * TILE;
+        this.overlay.fillStyle(0x60a5fa, 0.16);
+        this.overlay.lineStyle(2, 0x93c5fd, 0.95);
+        this.overlay.fillCircle(unit.c * TILE + TILE / 2, unit.r * TILE + TILE / 2, range);
+        this.overlay.strokeCircle(unit.c * TILE + TILE / 2, unit.r * TILE + TILE / 2, range);
+      }
+    }
+    if (selection.kind === "none") return;
+    this.overlay.lineStyle(2, 0xe6b34b, 1);
+    for (let dy = 0; dy < selection.h; dy++) {
+      for (let dx = 0; dx < selection.w; dx++) {
+        this.overlay.strokeRect((selection.c + dx) * TILE + 1, (selection.r + dy) * TILE + 1, TILE - 2, TILE - 2);
+      }
+    }
+  }
+}
+
+function layerDepth(r: number, h: number, layer: number): number {
+  return (r + h) * 20 + layer;
 }

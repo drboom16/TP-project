@@ -1,0 +1,211 @@
+:root {
+  color-scheme: dark;
+  background: #0e1a11;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: #0e1a11;
+  color: #ede6d6;
+  font-family: "Courier Prime", "Courier New", monospace;
+}
+
+#app {
+  width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: #192b1f;
+}
+
+#command-bar {
+  height: 64px;
+  flex: 0 0 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid #3d5744;
+  background: #192b1f;
+}
+
+#battlefield {
+  width: 1280px;
+  height: 720px;
+  flex: 0 0 720px;
+  background: #0e1a11;
+}
+
+#battlefield canvas {
+  display: block;
+  width: 1280px;
+  height: 720px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#command-panel {
+  height: 272px;
+  flex: 0 0 272px;
+  overflow: auto;
+  background: #192b1f;
+  border-top: 1px solid #3d5744;
+}
+
+h1, h2, p { margin: 0; }
+
+h1 {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+h2 {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+}
+
+button {
+  font: inherit;
+  color: #ede6d6;
+  background: #294230;
+  border: 1px solid #3d5744;
+  border-radius: 4px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #2e4c36; }
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bar-left, .bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.badge, .tag, .pill, .stat, .card-cost, .card-title {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge, .tag {
+  font-size: 13px;
+  line-height: 18px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  border: 1px solid #3d5744;
+}
+
+.badge-build, .tag { color: #6ee787; background: #072b12; }
+.badge-live { color: #ffdad6; background: #4a1c1a; border-color: #8c2620; }
+
+.pill {
+  font-size: 14px;
+  line-height: 18px;
+  padding: 4px 8px;
+  border: 1px solid #3d5744;
+  border-radius: 4px;
+  background: #213627;
+  color: #c4cebe;
+}
+
+.pill.gold { color: #e6b34b; }
+.pill.food { color: #6ee787; }
+.pill span { margin-right: 6px; }
+
+.stat { font-size: 14px; letter-spacing: 0.04em; }
+
+.cta {
+  background: #e6b34b;
+  color: #2e1f00;
+  border-color: #e6b34b;
+  font-weight: 700;
+}
+
+.cta:hover:not(:disabled) { background: #f0c56a; }
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid #3d5744;
+}
+
+.panel-title, .panel-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-meta {
+  flex-direction: column;
+  align-items: flex-end;
+  color: #c4cebe;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-body { padding: 8px 12px 12px; }
+
+.banner {
+  padding: 12px;
+  border: 1px solid #3d5744;
+  border-radius: 4px;
+  background: #213627;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.build-grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 8px;
+}
+
+.build-guns, .build-plants, .detail-4, .detail-3, .detail-2 {
+  display: grid;
+  gap: 8px;
+}
+
+.build-guns { grid-template-columns: repeat(3, 1fr); }
+.build-plants { grid-template-columns: repeat(4, 1fr); }
+.detail-4 { grid-template-columns: repeat(4, 1fr); }
+.detail-3 { grid-template-columns: repeat(3, 1fr); }
+.detail-2 { grid-template-columns: 1fr 1fr; max-width: 640px; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 108px;
+  padding: 8px;
+  text-align: left;
+  background: #213627;
+  border-radius: 4px;
+}
+
+.card.static { cursor: default; }
+.card.static:hover { background: #213627; }
+
+.card-title { font-size: 15px; line-height: 20px; }
+.card-sub, .card-note { font-size: 13px; line-height: 18px; color: #c4cebe; font-weight: 400; }
+.card-cost { font-size: 14px; color: #e6b34b; }
+.card.sell .card-title, .card.sell .card-cost { color: #fffbfb; }
+.card.sell { background: #8c2620; border-color: #8c2620; }
+.card.sell:hover:not(:disabled) { background: #a3332c; }
