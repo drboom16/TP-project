@@ -19,6 +19,9 @@ import jakarta.persistence.*;
  * <p>It is deliberately a plain class for now so the application still boots — Hibernate will
  * reject an {@code @Entity} that has no {@code @Id}. Once it is a real entity, wire up
  * {@code ScoreEntryRepository} and {@code ScoreController}.</p>
+ * 
+ * <p>TODO: Replace above instructions with concise documentation. Will do this once all the code implementations 
+ * are done.</p>
  */
 
 @Entity
