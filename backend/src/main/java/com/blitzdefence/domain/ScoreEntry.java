@@ -1,5 +1,9 @@
 package com.blitzdefence.domain;
 
+import java.time.Instant;
+
+import jakarta.persistence.*;
+
 /**
  * A finished game's leaderboard entry.
  *
@@ -16,12 +20,22 @@ package com.blitzdefence.domain;
  * reject an {@code @Entity} that has no {@code @Id}. Once it is a real entity, wire up
  * {@code ScoreEntryRepository} and {@code ScoreController}.</p>
  */
+
+@Entity
 public class ScoreEntry {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     private String playerName;
+
     private int waveReached;
+
+    @Enumerated(EnumType.STRING)
     private GameStatus finalStatus;
+
+    private Instant recordedAt;
 
     protected ScoreEntry() {
     }
@@ -32,8 +46,18 @@ public class ScoreEntry {
         this.finalStatus = finalStatus;
     }
 
+    @PrePersist
+    void onCreate() {
+        this.recordedAt = Instant.now();
+    }
+
     public Long getId() { return id; }
+    
     public String getPlayerName() { return playerName; }
+    
     public int getWaveReached() { return waveReached; }
+    
     public GameStatus getFinalStatus() { return finalStatus; }
+    
+    public Instant getRecordedAt() { return recordedAt; }
 }
