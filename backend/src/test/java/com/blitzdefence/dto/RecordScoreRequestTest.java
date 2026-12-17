@@ -1,4 +1,4 @@
-package com.blitzdefence.web.dto;
+package com.blitzdefence.dto;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.blitzdefence.domain.GameStatus;
+import com.blitzdefence.web.dto.RecordScoreRequest;
 
 import static org.junit.jupiter.api.Assertions.*;
 

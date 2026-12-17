@@ -103,5 +103,29 @@ public class GameSession {
     public void setStatus(GameStatus status) { this.status = status; }
 
     public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+    
+    // OPT: advance function used purely to update game stats
+    public void advance(int baseHp, long gold, long steel, long coal, long food) {
+        if (status != GameStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Game has already finished");
+        }
+
+        this.baseHp = baseHp;
+        this.gold = gold;
+        this.steel = steel;
+        this.coal = coal;
+        this.food = food;
+
+        if (this.baseHp == 0) {
+            status = GameStatus.LOST;
+        } else if (currentWave == 10) {
+            status = GameStatus.WON;
+        } else {
+            currentWave++;
+        }
+    }
 }

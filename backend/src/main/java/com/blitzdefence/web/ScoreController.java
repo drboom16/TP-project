@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.blitzdefence.domain.GameSession;
 import com.blitzdefence.domain.ScoreEntry;
 import com.blitzdefence.repository.ScoreEntryRepository;
 import com.blitzdefence.web.dto.RecordScoreRequest;
@@ -50,9 +49,9 @@ public class ScoreController {
     @PostMapping
     public ResponseEntity<ScoreEntry> recordScore(@Valid @RequestBody RecordScoreRequest request) {
         ScoreEntry entry = new ScoreEntry(
-                request.playerName(),
-                request.waveReached(),
-                request.finalStatus());
+            request.playerName(),
+            request.waveReached(),
+            request.finalStatus());
 
         ScoreEntry saved = repository.save(entry);
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
