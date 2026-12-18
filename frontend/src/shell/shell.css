@@ -209,3 +209,36 @@ button:disabled {
 .card.sell .card-title, .card.sell .card-cost { color: #fffbfb; }
 .card.sell { background: #8c2620; border-color: #8c2620; }
 .card.sell:hover:not(:disabled) { background: #a3332c; }
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 14, 10, 0.72);
+  z-index: 20;
+}
+
+#overlay[hidden] { display: none; }
+
+.overlay-card {
+  width: min(420px, calc(100% - 32px));
+  padding: 20px;
+  background: #192b1f;
+  border: 1px solid #3d5744;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.overlay-card p { color: #c4cebe; line-height: 22px; }
+
+.overlay-card input {
+  margin-left: 8px;
+  font: inherit;
+  color: #ede6d6;
+  background: #213627;
+  border: 1px solid #3d5744;
+  padding: 4px 8px;
+}

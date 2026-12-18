@@ -1,28 +1,70 @@
 import type { GameConfig, Wave } from "../config/types";
 
-// Thin typed wrapper over the backend REST API.
-// DONE — fetchConfig and fetchWave are complete worked examples. Add more calls here as the
-// backend grows (e.g. starting a game session, posting a score).
-
 const BASE = "/api";
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`);
+export interface GameSession {
+  id: number;
+  playerName: string;
+  currentWave: number;
+  baseHp: number;
+  gold: number;
+  steel: number;
+  coal: number;
+  food: number;
+  status: "IN_PROGRESS" | "WON" | "LOST";
+}
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, init);
   if (!res.ok) {
-    throw new Error(`GET ${path} failed: ${res.status} ${res.statusText}`);
+    throw new Error(`${init?.method ?? "GET"} ${path} failed: ${res.status} ${res.statusText}`);
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
-/** Fetch the single source-of-truth game config. */
 export function fetchConfig(): Promise<GameConfig> {
-  return getJson<GameConfig>("/config");
+  return send<GameConfig>("/config");
 }
 
-/** Fetch the composition of a given wave (scripted 1–10, generated 11+). */
 export function fetchWave(waveNumber: number): Promise<Wave> {
-  return getJson<Wave>(`/waves/${waveNumber}`);
+  return send<Wave>(`/waves/${waveNumber}`);
 }
 
-// TODO(lead 1): add startGame(playerName) -> POST /api/sessions, and
-// submitScore(...) -> POST /api/scores once Trainee 2 builds those endpoints.
+export function startGame(playerName: string): Promise<GameSession> {
+  return send<GameSession>("/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ playerName }),
+  });
+}
+
+export function advanceSession(
+  id: number,
+  payload: {
+    currentWave: number;
+    baseHp: number;
+    gold: number;
+    steel: number;
+    coal: number;
+    food: number;
+  },
+): Promise<GameSession> {
+  return send<GameSession>(`/sessions/${id}/advance`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function recordScore(
+  playerName: string,
+  waveReached: number,
+  finalStatus: "WON" | "LOST",
+): Promise<unknown> {
+  return send("/scores", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ playerName, waveReached, finalStatus }),
+  });
+}

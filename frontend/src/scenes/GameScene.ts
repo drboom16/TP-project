@@ -1,10 +1,20 @@
 import Phaser from "phaser";
+import { advanceSession, fetchWave, recordScore, startGame, type GameSession } from "../api/client";
+import { localWave } from "../combat/waves";
+import {
+  bomberCell,
+  createWaveSim,
+  pickTarget,
+  tickWave,
+  type WaveSimState,
+} from "../combat/waveSim";
 import type { GameConfig } from "../config/types";
 import { activeMap } from "../map/maps";
 import type { PlacedScenery } from "../map/types";
 import { ANCHORS, registerTextures } from "../render/sprites";
 import { paintMap, paintRiverCells } from "../render/terrain";
 import { mountHud } from "../shell/hud";
+import { hideOverlay, showEnd, showTitle } from "../shell/overlay";
 import {
   Board,
   type Occupant,
@@ -21,27 +31,35 @@ interface Actor {
   cx: number;
   cy: number;
   pathIndex?: number;
+  bomberId?: number;
+  hp?: number;
+  maxHp?: number;
   range?: number;
+  specId?: string;
   barrel?: Phaser.GameObjects.Image;
   lock?: Phaser.GameObjects.Image;
   tick?: (elapsed: number) => void;
 }
 
+interface Tracer {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: number;
+  width: number;
+  born: number;
+}
+
 const TILE = activeMap.tile;
 
-/**
- * Battlefield. The road, river, and landmarks come from the map config.
- * Placements and stock are a local preview until a session API exists.
- *
- *  - TODO(lead 1 — combat & flow): on Start Wave, fetch the wave with `fetchWave` and fly
- *    bombers along `activeMap.path` (bridge included). Mirror the backend `combat` rules for
- *    range, reload, damage and furthest-along targeting; then run the build↔wave loop.
- *  - TODO(lead 2 — interface): HP bars on the base and bombers, title and game-over screens.
- */
+/** Battlefield: build on the grass, then fight each wave along the road. */
 export class GameScene extends Phaser.Scene {
   private board!: Board;
   private actors: Actor[] = [];
   private overlay!: Phaser.GameObjects.Graphics;
+  private beams!: Phaser.GameObjects.Graphics;
+  private tracers: Tracer[] = [];
   private ground!: CanvasRenderingContext2D;
   private groundTex!: Phaser.Textures.CanvasTexture;
   private seenRevision = -1;
@@ -51,6 +69,11 @@ export class GameScene extends Phaser.Scene {
   private paused = false;
   private speed: 1 | 2 = 1;
   private refreshHud: () => void = () => {};
+  private sim: WaveSimState | null = null;
+  private started = false;
+  private playerName = "Commander";
+  private session: GameSession | null = null;
+  private resolving = false;
 
   constructor() {
     super("Game");
@@ -61,6 +84,7 @@ export class GameScene extends Phaser.Scene {
     this.board = new Board(config, activeMap);
     registerTextures(this);
     this.drawGround();
+    this.beams = this.add.graphics().setDepth(950);
     this.overlay = this.add.graphics().setDepth(1000);
     this.cameras.main.roundPixels = true;
 
@@ -76,15 +100,19 @@ export class GameScene extends Phaser.Scene {
         this.speed = this.speed === 1 ? 2 : 1;
         this.applyClock();
       },
-      onStartWave: () => this.board.beginWave(),
+      onStartWave: () => {
+        void this.startWave();
+      },
       onChange: () => this.syncFromBoard(),
     });
     this.refreshHud = hud.refresh;
     this.applyClock();
     this.syncFromBoard();
+    this.presentTitle();
 
     this.input.setDefaultCursor("pointer");
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      if (!this.started) return;
       const c = Math.floor(pointer.worldX / TILE);
       const r = Math.floor(pointer.worldY / TILE);
       this.board.select(c, r);
@@ -105,6 +133,132 @@ export class GameScene extends Phaser.Scene {
       this.groundTex.refresh();
     }
     for (const actor of this.actors) actor.tick?.(this.elapsed);
+    if (this.sim && this.board.phase === "wave" && !this.resolving) {
+      const events = tickWave(this.sim, activeMap.path, step / 1000);
+      this.syncLiveBombers();
+      this.collectShots(events);
+      this.drawBeams();
+      this.drawSelection();
+      if (this.sim.finished) void this.finishWave();
+    } else {
+      this.drawBeams();
+      this.drawSelection();
+    }
+  }
+
+  private presentTitle(): void {
+    this.started = false;
+    showTitle({
+      onStart: (name) => {
+        void this.beginGame(name);
+      },
+      onRestart: () => this.restartGame(),
+      onEndless: () => this.continueEndless(),
+    });
+  }
+
+  private async beginGame(name: string): Promise<void> {
+    this.playerName = name;
+    this.board.restart();
+    this.session = null;
+    try {
+      this.session = await startGame(name);
+    } catch {
+      this.session = null;
+    }
+    this.started = true;
+    hideOverlay();
+    this.syncFromBoard();
+  }
+
+  private restartGame(): void {
+    this.sim = null;
+    this.resolving = false;
+    this.presentTitle();
+    this.board.restart();
+    this.syncFromBoard();
+  }
+
+  private continueEndless(): void {
+    this.board.continueEndless();
+    hideOverlay();
+    this.syncFromBoard();
+  }
+
+  private async startWave(): Promise<void> {
+    if (!this.started || this.board.phase !== "build") return;
+    let wave;
+    try {
+      wave = await fetchWave(this.board.wave);
+    } catch {
+      wave = localWave(this.board.wave, this.board.config);
+    }
+    this.board.beginWave();
+    const guns = this.board.occupants
+      .filter((unit) => unit.kind === "gun")
+      .map((unit) => {
+        const combat = gunCombat(unit, this.board.config);
+        return {
+          c: unit.c,
+          r: unit.r,
+          damage: combat.damage,
+          reload: combat.reload,
+          range: combat.range,
+          cooldown: 0,
+          dry: this.board.dryGuns.has(`${unit.c},${unit.r}`),
+        };
+      });
+    this.sim = createWaveSim(this.board.config, wave.typeSequence, guns, this.board.baseHp);
+    this.syncFromBoard();
+  }
+
+  private async finishWave(): Promise<void> {
+    if (!this.sim || this.resolving) return;
+    this.resolving = true;
+    const fought = this.board.wave;
+    this.board.finishWave(this.sim.baseHp);
+    this.sim = null;
+    this.tracers = [];
+    this.beams.clear();
+    this.syncFromBoard();
+    this.showProduction();
+    await this.persist(fought);
+    this.syncFromBoard();
+    if (this.board.phase === "won" || this.board.phase === "lost") {
+      showEnd(this.board.phase, fought, {
+        onStart: () => undefined,
+        onRestart: () => this.restartGame(),
+        onEndless: () => this.continueEndless(),
+      });
+    }
+    this.resolving = false;
+  }
+
+  private async persist(foughtWave: number): Promise<void> {
+    if (!this.session) return;
+    try {
+      this.session = await advanceSession(this.session.id, {
+        currentWave: this.session.status === "WON" ? foughtWave : foughtWave,
+        baseHp: this.board.baseHp,
+        gold: this.board.stock.gold,
+        steel: this.board.stock.steel,
+        coal: this.board.stock.coal,
+        food: this.board.stock.food,
+      });
+    } catch {
+      // Keep playing locally if a save fails.
+    }
+    if (this.board.phase === "lost" || (this.board.phase === "won" && !this.board.endless)) {
+      try {
+        await recordScore(
+          this.playerName,
+          foughtWave,
+          this.board.phase === "lost" ? "LOST" : "WON",
+        );
+      } catch {
+        // Leaderboard is optional when the API is down.
+      }
+    }
   }
 
   private applyClock(): void {
@@ -116,6 +270,7 @@ export class GameScene extends Phaser.Scene {
       this.seenRevision = this.board.revision;
       this.syncActors();
     }
+    this.drawBeams();
     this.drawSelection();
     this.refreshHud();
   }
@@ -144,8 +299,10 @@ export class GameScene extends Phaser.Scene {
       if (unit.kind === "gun") this.addGun(unit);
       else this.addPlant(unit, index);
     });
-    if (this.board.phase === "build") {
-      for (const bomber of activeMap.bombers) this.addBomber(bomber.specId, bomber.c, bomber.r, bomber.pathIndex);
+    if (this.sim) {
+      for (const bomber of this.sim.bombers) {
+        if (bomber.spawned && !bomber.destroyed && !bomber.bombed) this.addLiveBomber(bomber.id);
+      }
     }
     this.addBase();
   }
@@ -170,7 +327,7 @@ export class GameScene extends Phaser.Scene {
 
   private addGun(unit: Occupant): void {
     const combat = gunCombat(unit, this.board.config);
-    const dry = productionPreview(this.board).dry.has(`${unit.c},${unit.r}`);
+    const dry = this.board.dryGuns.has(`${unit.c},${unit.r}`) || productionPreview(this.board).dry.has(`${unit.c},${unit.r}`);
     const root = this.add.container(unit.c * TILE, unit.r * TILE);
     const pit = this.add.image(0, 0, "gun-pit").setOrigin(0, 0);
     const barrel = this.add.image(ANCHORS.barrel.x, ANCHORS.barrel.y, `barrel-${unit.specId}`).setOrigin(0.5, 1);
@@ -188,6 +345,7 @@ export class GameScene extends Phaser.Scene {
       cx: unit.c * TILE + TILE / 2,
       cy: unit.r * TILE + TILE / 2,
       range: combat.range,
+      specId: unit.specId,
       barrel,
       lock,
     };
@@ -219,7 +377,6 @@ export class GameScene extends Phaser.Scene {
         primary.setVisible(!frame);
         sway.setVisible(frame);
         vane.rotation = elapsed / 480;
-        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
       };
     } else if (spec.id === "coal_mine") {
       const mine = this.add.image(0, 0, "plant-coal").setOrigin(0, 0);
@@ -229,7 +386,6 @@ export class GameScene extends Phaser.Scene {
         const t = (elapsed % 1600) / 1600;
         const ping = t < 0.5 ? t * 2 : (1 - t) * 2;
         cart.x = 6 + ping * 16;
-        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
       };
     } else if (spec.id === "steel_mill") {
       const mill = this.add.image(0, 0, "plant-steel").setOrigin(0, 0);
@@ -246,7 +402,6 @@ export class GameScene extends Phaser.Scene {
           this.puff(root.x + ANCHORS.stack.x, root.y + ANCHORS.stack.y, 0xd6d3d1);
           this.puff(root.x + 28, root.y + ANCHORS.stack.y, 0xd6d3d1);
         }
-        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
       };
     } else {
       const refinery = this.add.image(0, 0, "plant-gold").setOrigin(0, 0);
@@ -257,30 +412,30 @@ export class GameScene extends Phaser.Scene {
           nextSteam = elapsed + 500;
           this.puff(root.x + ANCHORS.steam.x, root.y + ANCHORS.steam.y, 0xfde68a);
         }
-        this.maybePopup(actor, spec.produces, spec.producesPerTurn, index, elapsed);
       };
     }
     this.actors.push(actor);
   }
 
-  private addBomber(specId: string, c: number, r: number, pathIndex: number): void {
-    const homeY = r * TILE;
-    const root = this.add.container(c * TILE, homeY);
-    root.add(this.add.image(0, 0, `bomber-${specId}`).setOrigin(0, 0));
-    root.setDepth(layerDepth(r, 1, 7));
-    const actor: Actor = {
+  private addLiveBomber(bomberId: number): void {
+    if (!this.sim) return;
+    const bomber = this.sim.bombers[bomberId];
+    const pos = bomberCell(bomber, activeMap.path);
+    const root = this.add.container(pos.x * TILE, pos.y * TILE);
+    root.add(this.add.image(0, 0, `bomber-${bomber.specId}`).setOrigin(0, 0));
+    root.setDepth(layerDepth(pos.y, 1, 7));
+    this.actors.push({
       role: "bomber",
-      c,
-      r,
+      c: pos.x,
+      r: pos.y,
       root,
-      cx: c * TILE + TILE / 2,
-      cy: r * TILE + TILE / 2,
-      pathIndex,
-    };
-    actor.tick = (elapsed) => {
-      root.y = homeY + Math.sin(elapsed / 280 + pathIndex) * 1.5;
-    };
-    this.actors.push(actor);
+      cx: pos.x * TILE + TILE / 2,
+      cy: pos.y * TILE + TILE / 2,
+      pathIndex: bomber.progress,
+      bomberId,
+      hp: bomber.hp,
+      maxHp: bomber.maxHp,
+    });
   }
 
   private addBase(): void {
@@ -295,7 +450,37 @@ export class GameScene extends Phaser.Scene {
       root,
       cx: base.c * TILE + TILE / 2,
       cy: base.r * TILE + TILE / 2,
+      hp: this.sim?.baseHp ?? this.board.baseHp,
+      maxHp: this.board.config.baseHp,
     });
+  }
+
+  private syncLiveBombers(): void {
+    if (!this.sim) return;
+    const live = new Set(
+      this.sim.bombers.filter((bomber) => bomber.spawned && !bomber.destroyed && !bomber.bombed).map((bomber) => bomber.id),
+    );
+    for (const actor of [...this.actors]) {
+      if (actor.role !== "bomber" || actor.bomberId === undefined) continue;
+      if (!live.has(actor.bomberId)) {
+        actor.root.destroy();
+        this.actors = this.actors.filter((item) => item !== actor);
+        continue;
+      }
+      const bomber = this.sim.bombers[actor.bomberId];
+      const pos = bomberCell(bomber, activeMap.path);
+      actor.root.x = pos.x * TILE;
+      actor.root.y = pos.y * TILE + Math.sin(this.elapsed / 280 + bomber.progress) * 1.5;
+      actor.cx = pos.x * TILE + TILE / 2;
+      actor.cy = pos.y * TILE + TILE / 2;
+      actor.pathIndex = bomber.progress;
+      actor.hp = bomber.hp;
+    }
+    for (const id of live) {
+      if (!this.actors.some((actor) => actor.bomberId === id)) this.addLiveBomber(id);
+    }
+    const base = this.actors.find((actor) => actor.role === "base");
+    if (base) base.hp = this.sim.baseHp;
   }
 
   private aim(gun: Actor, elapsed: number): void {
@@ -309,35 +494,84 @@ export class GameScene extends Phaser.Scene {
   }
 
   private furthestBomber(gun: Actor): Actor | undefined {
-    if (gun.range === undefined) return undefined;
-    const reach = gun.range * TILE;
-    let best: Actor | undefined;
-    for (const actor of this.actors) {
-      if (actor.role !== "bomber" || actor.pathIndex === undefined) continue;
-      if (Phaser.Math.Distance.Between(gun.cx, gun.cy, actor.cx, actor.cy) > reach) continue;
-      if (!best || actor.pathIndex > (best.pathIndex ?? -1)) best = actor;
+    if (this.sim && gun.range !== undefined) {
+      const simGun = this.sim.guns.find((item) => item.c === gun.c && item.r === gun.r);
+      if (!simGun) return undefined;
+      const target = pickTarget(simGun, this.sim.bombers, activeMap.path);
+      if (!target) return undefined;
+      return this.actors.find((actor) => actor.bomberId === target.id);
     }
-    return best;
+    return undefined;
   }
 
-  private popupAt = new Map<string, number>();
-
-  private maybePopup(actor: Actor, resource: string, amount: number, index: number, elapsed: number): void {
-    if (this.board.phase !== "build") return;
-    const id = `${actor.c},${actor.r}`;
-    const due = this.popupAt.get(id) ?? 500 + index * 1100;
-    if (elapsed < due) {
-      if (!this.popupAt.has(id)) this.popupAt.set(id, due);
-      return;
+  private collectShots(events: { kind: string; bomberId?: number; gunC?: number; gunR?: number }[]): void {
+    for (const event of events) {
+      if (event.kind !== "fire" || event.bomberId === undefined || event.gunC === undefined || event.gunR === undefined) {
+        continue;
+      }
+      const gun = this.actors.find((actor) => actor.role === "gun" && actor.c === event.gunC && actor.r === event.gunR);
+      if (!gun || !this.sim) continue;
+      const muzzle = this.muzzlePoint(gun);
+      const bomber = this.sim.bombers[event.bomberId];
+      const pos = bomber ? bomberCell(bomber, activeMap.path) : null;
+      const tx = pos ? pos.x * TILE + TILE / 2 : muzzle.x;
+      const ty = pos ? pos.y * TILE + TILE / 2 : muzzle.y;
+      const style = beamStyle(gun.specId);
+      this.tracers.push({
+        x1: muzzle.x,
+        y1: muzzle.y,
+        x2: tx,
+        y2: ty,
+        color: style.shot,
+        width: style.shotWidth,
+        born: this.elapsed,
+      });
     }
-    this.popupAt.set(id, elapsed + 4800);
+  }
+
+  private drawBeams(): void {
+    this.beams.clear();
+    this.tracers = this.tracers.filter((shot) => this.elapsed - shot.born < 160);
+
+    for (const shot of this.tracers) {
+      const age = (this.elapsed - shot.born) / 160;
+      const alpha = Math.max(0, 1 - age);
+      this.beams.lineStyle(shot.width + 2, shot.color, alpha * 0.35);
+      this.beams.lineBetween(shot.x1, shot.y1, shot.x2, shot.y2);
+      this.beams.lineStyle(shot.width, 0xfff7d6, alpha);
+      this.beams.lineBetween(shot.x1, shot.y1, shot.x2, shot.y2);
+      this.beams.fillStyle(shot.color, alpha);
+      this.beams.fillCircle(shot.x1, shot.y1, 3 + shot.width);
+      this.beams.fillCircle(shot.x2, shot.y2, 2 + shot.width * 0.6);
+    }
+  }
+
+  private muzzlePoint(gun: Actor): { x: number; y: number } {
+    const angle = (gun.barrel?.rotation ?? 0) - Math.PI / 2;
+    const length = gun.specId === "heavy" ? 16 : gun.specId === "standard" ? 14 : 11;
+    return {
+      x: gun.cx + Math.cos(angle) * length,
+      y: gun.cy + Math.sin(angle) * length,
+    };
+  }
+
+  private showProduction(): void {
     const colors: Record<string, string> = {
       GOLD: "#E6B34B",
       STEEL: "#EDE6D6",
       COAL: "#D6D3D1",
       FOOD: "#6EE787",
     };
-    this.floatText(actor.cx, actor.cy - 6, `+${Math.round(amount).toLocaleString("en-US")} ${resource}`, colors[resource] ?? "#EDE6D6");
+    for (const yielded of this.board.lastYields) {
+      const plant = this.actors.find((actor) => actor.role === "plant" && actor.c === yielded.c && actor.r === yielded.r);
+      if (!plant || yielded.amount <= 0) continue;
+      this.floatText(
+        plant.cx,
+        plant.cy - 18,
+        `+${Math.round(yielded.amount).toLocaleString("en-US")} ${yielded.resource}`,
+        colors[yielded.resource] ?? "#EDE6D6",
+      );
+    }
   }
 
   private floatText(x: number, y: number, message: string, color: string): void {
@@ -347,14 +581,16 @@ export class GameScene extends Phaser.Scene {
         fontSize: "12px",
         fontStyle: "bold",
         color,
+        stroke: "#1a120c",
+        strokeThickness: 3,
       })
       .setOrigin(0.5, 1)
       .setDepth(2000);
     this.tweens.add({
       targets: text,
-      y: y - 26,
+      y: y - 22,
       alpha: 0,
-      duration: 1100,
+      duration: 1400,
       onComplete: () => text.destroy(),
     });
   }
@@ -383,16 +619,38 @@ export class GameScene extends Phaser.Scene {
         this.overlay.strokeCircle(unit.c * TILE + TILE / 2, unit.r * TILE + TILE / 2, range);
       }
     }
-    if (selection.kind === "none") return;
-    this.overlay.lineStyle(2, 0xe6b34b, 1);
-    for (let dy = 0; dy < selection.h; dy++) {
-      for (let dx = 0; dx < selection.w; dx++) {
-        this.overlay.strokeRect((selection.c + dx) * TILE + 1, (selection.r + dy) * TILE + 1, TILE - 2, TILE - 2);
+    if (selection.kind !== "none") {
+      this.overlay.lineStyle(2, 0xe6b34b, 1);
+      for (let dy = 0; dy < selection.h; dy++) {
+        for (let dx = 0; dx < selection.w; dx++) {
+          this.overlay.strokeRect((selection.c + dx) * TILE + 1, (selection.r + dy) * TILE + 1, TILE - 2, TILE - 2);
+        }
       }
+    }
+    this.paintHpBars();
+  }
+
+  private paintHpBars(): void {
+    for (const actor of this.actors) {
+      if ((actor.role !== "bomber" && actor.role !== "base") || actor.hp === undefined || actor.maxHp === undefined) continue;
+      const width = actor.role === "base" ? 36 : 22;
+      const ratio = Math.max(0, actor.hp / actor.maxHp);
+      const x = actor.cx - width / 2;
+      const y = actor.cy - (actor.role === "base" ? 28 : 16);
+      this.overlay.fillStyle(0x1a120c, 0.9);
+      this.overlay.fillRect(x, y, width, 4);
+      this.overlay.fillStyle(ratio > 0.4 ? 0x6ee787 : 0xc94a42, 1);
+      this.overlay.fillRect(x, y, width * ratio, 4);
     }
   }
 }
 
 function layerDepth(r: number, h: number, layer: number): number {
   return (r + h) * 20 + layer;
+}
+
+function beamStyle(specId: string | undefined): { shot: number; shotWidth: number } {
+  if (specId === "heavy") return { shot: 0xfb923c, shotWidth: 3 };
+  if (specId === "standard") return { shot: 0xfde68a, shotWidth: 2 };
+  return { shot: 0xf8fafc, shotWidth: 1.5 };
 }

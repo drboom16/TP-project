@@ -4,10 +4,7 @@ import com.blitzdefence.config.GameConfig;
 import org.springframework.stereotype.Service;
 
 /**
- * Construction, upgrades, selling and repair costs.
- *
- * <p>MIXED — {@link #repairCost(int)} is DONE as a worked example of reading numbers from the
- * config. The rest are TODO(trainee 1 — economy). Keep all cost maths here and unit-test it.</p>
+ * Construction, upgrades, selling and repair costs. Every number comes from {@link GameConfig}.
  */
 @Service
 public class BuildService {
@@ -39,8 +36,10 @@ public class BuildService {
      * ({@code economyRules().scrapRefundFraction()}).
      */
     public Cost sellRefund(Cost totalSpent) {
-        // TODO(trainee): return totalSpent scaled by the scrap refund fraction.
-        throw new UnsupportedOperationException("BuildService.sellRefund not implemented yet");
+        if (totalSpent.gold() < 0 || totalSpent.steel() < 0 || totalSpent.coal() < 0 || totalSpent.food() < 0) {
+            throw new IllegalArgumentException("totalSpent cannot be negative");
+        }
+        return totalSpent.scaled(config.economyRules().scrapRefundFraction());
     }
 
     /**
@@ -48,8 +47,15 @@ public class BuildService {
      * spent on that building/gun, paid in the same resource as construction.
      */
     public long upgradeCost(GameConfig.UpgradeSpec upgrade, long totalSpentOnTarget, int currentLevel) {
-        // TODO(trainee): reject if currentLevel >= upgrade.maxLevels(); otherwise return
-        //   totalSpentOnTarget * upgrade.costFractionOfSpent(), floored.
-        throw new UnsupportedOperationException("BuildService.upgradeCost not implemented yet");
+        if (currentLevel < 0) {
+            throw new IllegalArgumentException("currentLevel must be >= 0, was " + currentLevel);
+        }
+        if (currentLevel >= upgrade.maxLevels()) {
+            throw new IllegalArgumentException(upgrade.name() + " is already at max level");
+        }
+        if (totalSpentOnTarget < 0) {
+            throw new IllegalArgumentException("totalSpentOnTarget must be >= 0, was " + totalSpentOnTarget);
+        }
+        return (long) Math.floor(totalSpentOnTarget * upgrade.costFractionOfSpent());
     }
 }

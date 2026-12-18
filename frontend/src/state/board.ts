@@ -1,4 +1,4 @@
-import type { BuildingSpec, GameConfig, GunSpec, Resources } from "../config/types";
+import type { BuildingSpec, GameConfig, GunSpec, ResourceType, Resources } from "../config/types";
 import { sceneryAt } from "../map/compile";
 import type { CompiledMap } from "../map/types";
 
@@ -26,6 +26,13 @@ export interface Selection {
 
 export type UpgradeTrack = "crew" | "munitions" | "efficiency";
 
+export interface PlantYield {
+  c: number;
+  r: number;
+  resource: ResourceType;
+  amount: number;
+}
+
 /**
  * Local preview of placements and stock so the shell can be used before a
  * session API exists. The Java economy service stays the rules trainees implement;
@@ -35,10 +42,14 @@ export class Board {
   readonly stock: Resources;
   baseHp: number;
   wave = 1;
-  phase: "build" | "wave" = "build";
+  phase: "build" | "wave" | "won" | "lost" = "build";
   occupants: Occupant[];
   selection: Selection;
+  dryGuns = new Set<string>();
+  endless = false;
   revision = 0;
+  /** Plants that actually produced on the last resolved turn. */
+  lastYields: PlantYield[] = [];
 
   constructor(
     readonly config: GameConfig,
@@ -95,7 +106,7 @@ export class Board {
     if (this.phase !== "build") return;
     const unit = this.selectedUnit();
     if (!unit) return;
-    const refund = Math.round(unit.spent * this.config.economyRules.scrapRefundFraction);
+    const refund = Math.floor(unit.spent * this.config.economyRules.scrapRefundFraction);
     if (unit.kind === "gun") this.stock.steel += refund;
     else this.stock.gold += refund;
     this.occupants = this.occupants.filter((item) => item !== unit);
@@ -112,7 +123,7 @@ export class Board {
     if (level >= spec.maxLevels) return;
     if (track === "efficiency" && unit.kind !== "plant") return;
     if (track !== "efficiency" && unit.kind !== "gun") return;
-    const cost = Math.max(1, Math.round(unit.spent * spec.costFractionOfSpent));
+    const cost = Math.floor(unit.spent * spec.costFractionOfSpent);
     if (unit.kind === "gun") {
       if (this.stock.steel < cost) return;
       this.stock.steel -= cost;
@@ -143,9 +154,67 @@ export class Board {
   }
 
   beginWave(): void {
-    if (this.phase === "wave") return;
+    if (this.phase !== "build") return;
     this.phase = "wave";
     this.revision += 1;
+  }
+
+  /** Apply combat results, run production/upkeep, then return to build, win or lose. */
+  finishWave(baseHp: number): void {
+    this.baseHp = Math.max(0, baseHp);
+    this.applyTurn();
+    if (this.baseHp <= 0) {
+      this.phase = "lost";
+    } else if (!this.endless && this.wave >= this.config.waves.length) {
+      this.phase = "won";
+    } else {
+      this.wave += 1;
+      this.phase = "build";
+    }
+    this.revision += 1;
+  }
+
+  continueEndless(): void {
+    if (this.phase !== "won") return;
+    this.endless = true;
+    this.wave += 1;
+    this.phase = "build";
+    this.revision += 1;
+  }
+
+  restart(): void {
+    this.stock.gold = this.config.startingStock.gold;
+    this.stock.steel = this.config.startingStock.steel;
+    this.stock.coal = this.config.startingStock.coal;
+    this.stock.food = this.config.startingStock.food;
+    this.baseHp = this.config.baseHp;
+    this.wave = 1;
+    this.phase = "build";
+    this.endless = false;
+    this.dryGuns = new Set();
+    this.lastYields = [];
+    this.occupants = this.map.showcase.map((unit) => ({
+      c: unit.c,
+      r: unit.r,
+      kind: unit.kind,
+      specId: unit.specId,
+      spent: unit.kind === "gun" ? gunSpec(this.config, unit.specId).costSteel : buildingSpec(this.config, unit.specId).costGold,
+      crew: 0,
+      munitions: 0,
+      efficiency: 0,
+    }));
+    this.revision += 1;
+  }
+
+  /** Spec turn order: farms, then other plants, then gun coal upkeep. */
+  applyTurn(): void {
+    const preview = productionPreview(this);
+    this.stock.gold = Math.max(0, this.stock.gold + preview.net.gold);
+    this.stock.steel = Math.max(0, this.stock.steel + preview.net.steel);
+    this.stock.coal = Math.max(0, this.stock.coal + preview.net.coal);
+    this.stock.food = Math.max(0, this.stock.food + preview.net.food);
+    this.dryGuns = preview.dry;
+    this.lastYields = preview.yields;
   }
 
   occupantAt(c: number, r: number): Occupant | undefined {
@@ -208,10 +277,11 @@ export function plantOutput(unit: Occupant, config: GameConfig): { perTurn: numb
   };
 }
 
-export function productionPreview(board: Board): { net: Resources; dry: Set<string> } {
+export function productionPreview(board: Board): { net: Resources; dry: Set<string>; yields: PlantYield[] } {
   const { config, stock, occupants } = board;
   const net: Resources = { gold: 0, steel: 0, coal: 0, food: 0 };
   const dry = new Set<string>();
+  const yields: PlantYield[] = [];
   let foodBank = stock.food;
   let coalBank = stock.coal;
   const farmFactor = coalBank <= 0 ? config.economyRules.farmOutputFactorWhenNoCoal : 1;
@@ -223,6 +293,7 @@ export function productionPreview(board: Board): { net: Resources; dry: Set<stri
     const amount = plantOutput(farm, config).perTurn * farmFactor;
     net.food += amount;
     foodBank += amount;
+    if (amount > 0) yields.push({ c: farm.c, r: farm.r, resource: "FOOD", amount });
   }
   for (const plant of plants) {
     const spec = buildingSpec(config, plant.specId);
@@ -234,6 +305,7 @@ export function productionPreview(board: Board): { net: Resources; dry: Set<stri
     if (spec.produces === "GOLD") net.gold += output.perTurn;
     if (spec.produces === "STEEL") net.steel += output.perTurn;
     if (spec.produces === "COAL") net.coal += output.perTurn;
+    if (output.perTurn > 0) yields.push({ c: plant.c, r: plant.r, resource: spec.produces, amount: output.perTurn });
   }
   for (const gun of occupants) {
     if (gun.kind !== "gun") continue;
@@ -246,5 +318,5 @@ export function productionPreview(board: Board): { net: Resources; dry: Set<stri
     coalBank -= upkeep;
     net.coal -= upkeep;
   }
-  return { net, dry };
+  return { net, dry, yields };
 }

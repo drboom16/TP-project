@@ -59,8 +59,16 @@ function isTrack(value: string | undefined): value is UpgradeTrack {
 function renderBar(controls: HudControls): string {
   const { board } = controls;
   const paused = controls.paused();
-  const badge = paused ? "PAUSED" : board.phase === "wave" ? "WAVE ACTIVE" : "BUILD PHASE";
-  const badgeClass = paused || board.phase === "wave" ? "badge-live" : "badge-build";
+  const badge = paused
+    ? "PAUSED"
+    : board.phase === "wave"
+      ? "WAVE ACTIVE"
+      : board.phase === "won"
+        ? "WAVE 10 CLEARED"
+        : board.phase === "lost"
+          ? "LONDON FALLEN"
+          : "BUILD PHASE";
+  const badgeClass = paused || board.phase !== "build" ? "badge-live" : "badge-build";
   const waveLabel = board.wave <= 10 ? `${board.wave}/10` : `${board.wave} (ENDLESS)`;
   const stock = board.stock;
   return `
@@ -77,7 +85,7 @@ function renderBar(controls: HudControls): string {
       <span class="stat">BASE ${fmt(board.baseHp)}</span>
       <button type="button" data-action="pause">${paused ? "Resume" : "Pause"}</button>
       <button type="button" data-action="speed">${controls.speed()}×</button>
-      <button type="button" class="cta" data-action="start" ${board.phase === "wave" ? "disabled" : ""}>
+      <button type="button" class="cta" data-action="start" ${board.phase !== "build" ? "disabled" : ""}>
         ${board.phase === "wave" ? "Wave active" : `Start Wave ${board.wave}`}
       </button>
     </div>
@@ -204,7 +212,7 @@ function upgradeButton(board: Board, unit: Occupant, track: UpgradeTrack): strin
   const config = board.config;
   const spec = track === "crew" ? config.upgrades.crewTraining : track === "munitions" ? config.upgrades.improvedMunitions : config.upgrades.plantEfficiency;
   const level = track === "crew" ? unit.crew : track === "munitions" ? unit.munitions : unit.efficiency;
-  const cost = Math.max(1, Math.round(unit.spent * spec.costFractionOfSpent));
+  const cost = Math.floor(unit.spent * spec.costFractionOfSpent);
   const resource = unit.kind === "gun" ? "Steel" : "Gold";
   const held = unit.kind === "gun" ? board.stock.steel : board.stock.gold;
   const maxed = level >= spec.maxLevels;
@@ -221,7 +229,7 @@ function upgradeButton(board: Board, unit: Occupant, track: UpgradeTrack): strin
 }
 
 function sellButton(board: Board, unit: Occupant, noun: string, resource: string): string {
-  const refund = Math.round(unit.spent * board.config.economyRules.scrapRefundFraction);
+  const refund = Math.floor(unit.spent * board.config.economyRules.scrapRefundFraction);
   const locked = board.phase !== "build";
   return `
     <button type="button" class="card sell" data-action="sell" ${locked ? "disabled" : ""}>
