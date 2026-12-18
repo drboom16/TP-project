@@ -12,17 +12,8 @@ import jakarta.persistence.PreUpdate;
 import java.time.Instant;
 
 /**
- * A persisted game in progress (or finished).
- *
- * <p>DONE — a complete JPA entity to copy the pattern from. Note:</p>
- * <ul>
- *   <li>{@code @Entity} + {@code @Id} + {@code @GeneratedValue} make it a table row;</li>
- *   <li>JPA needs the no-args constructor — keep it;</li>
- *   <li>{@code @PrePersist}/{@code @PreUpdate} stamp the timestamps automatically.</li>
- * </ul>
- *
- * <p>The {@code ScoreEntry} entity is left for you to write using this as a model — see
- * {@code docs/TRAINEE_TASKS.md}.</p>
+ * Represents a persisted, saved game session, including the player's progress, resource balances,
+ * base health and game status.
  */
 @Entity
 public class GameSession {
@@ -49,11 +40,17 @@ public class GameSession {
     private Instant updatedAt;
 
     /** Required by JPA. */
-    protected GameSession() {
-    }
+    protected GameSession() {}
 
-    public GameSession(String playerName, int currentWave, int baseHp,
-                       long gold, long steel, long coal, long food, GameStatus status) {
+    public GameSession(
+            String playerName,
+            int currentWave,
+            int baseHp,
+            long gold,
+            long steel,
+            long coal,
+            long food,
+            GameStatus status) {
         this.playerName = playerName;
         this.currentWave = currentWave;
         this.baseHp = baseHp;
@@ -76,39 +73,93 @@ public class GameSession {
         this.updatedAt = Instant.now();
     }
 
-    public Long getId() { return id; }
+    public Long getId() {
+        return id;
+    }
 
-    public String getPlayerName() { return playerName; }
-    public void setPlayerName(String playerName) { this.playerName = playerName; }
+    public String getPlayerName() {
+        return playerName;
+    }
 
-    public int getCurrentWave() { return currentWave; }
-    public void setCurrentWave(int currentWave) { this.currentWave = currentWave; }
+    public void setPlayerName(String playerName) {
+        this.playerName = playerName;
+    }
 
-    public int getBaseHp() { return baseHp; }
-    public void setBaseHp(int baseHp) { this.baseHp = baseHp; }
+    public int getCurrentWave() {
+        return currentWave;
+    }
 
-    public long getGold() { return gold; }
-    public void setGold(long gold) { this.gold = gold; }
+    public void setCurrentWave(int currentWave) {
+        this.currentWave = currentWave;
+    }
 
-    public long getSteel() { return steel; }
-    public void setSteel(long steel) { this.steel = steel; }
+    public int getBaseHp() {
+        return baseHp;
+    }
 
-    public long getCoal() { return coal; }
-    public void setCoal(long coal) { this.coal = coal; }
+    public void setBaseHp(int baseHp) {
+        this.baseHp = baseHp;
+    }
 
-    public long getFood() { return food; }
-    public void setFood(long food) { this.food = food; }
+    public long getGold() {
+        return gold;
+    }
 
-    public GameStatus getStatus() { return status; }
-    public void setStatus(GameStatus status) { this.status = status; }
+    public void setGold(long gold) {
+        this.gold = gold;
+    }
 
-    public Instant getCreatedAt() { return createdAt; }
+    public long getSteel() {
+        return steel;
+    }
+
+    public void setSteel(long steel) {
+        this.steel = steel;
+    }
+
+    public long getCoal() {
+        return coal;
+    }
+
+    public void setCoal(long coal) {
+        this.coal = coal;
+    }
+
+    public long getFood() {
+        return food;
+    }
+
+    public void setFood(long food) {
+        this.food = food;
+    }
+
+    public GameStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(GameStatus status) {
+        this.status = status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 
     public Instant getUpdatedAt() {
         return updatedAt;
     }
-    
-    // OPT: advance function used purely to update game stats
+
+    /**
+     * Advances the game by applying the updated base health and resource balances. Marks the game
+     * as LOST if base health reaches zero, or WON if the final wave is cleared. Otherwise,
+     * increments the current wave.
+     *
+     * @param baseHp the remaining base health
+     * @param gold the updated gold balance
+     * @param steel the updated steel balance
+     * @param coal the updated coal balance
+     * @param food the updated food balance
+     */
     public void advance(int baseHp, long gold, long steel, long coal, long food) {
         if (status != GameStatus.IN_PROGRESS) {
             throw new IllegalStateException("Game has already finished");

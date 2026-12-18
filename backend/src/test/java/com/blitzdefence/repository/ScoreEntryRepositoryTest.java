@@ -1,6 +1,9 @@
 package com.blitzdefence.repository;
 
-import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.blitzdefence.domain.GameStatus;
+import com.blitzdefence.domain.ScoreEntry;
 
 import jakarta.persistence.EntityManager;
 
@@ -8,25 +11,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
-import com.blitzdefence.domain.GameStatus;
-import com.blitzdefence.domain.ScoreEntry;
+import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
-
+/** Tests leaderboard entry persistence, retrieval, ordering and result limits. */
 @DataJpaTest
 class ScoreEntryRepositoryTest {
 
-    @Autowired
-    private ScoreEntryRepository repository;
+    @Autowired private ScoreEntryRepository repository;
 
-    @Autowired
-    private EntityManager entityManager;
+    @Autowired private EntityManager entityManager;
 
     @Test
     void testSaveAndRetrieveScoreEntry() {
-        ScoreEntry entry = new ScoreEntry(
-            "Player1", 15, GameStatus.LOST
-        );
+        ScoreEntry entry = new ScoreEntry("Player1", 15, GameStatus.LOST);
 
         ScoreEntry saved = repository.saveAndFlush(entry);
 
@@ -34,8 +31,7 @@ class ScoreEntryRepositoryTest {
 
         entityManager.clear();
 
-        ScoreEntry retrieved = repository.findById(saved.getId())
-            .orElseThrow();
+        ScoreEntry retrieved = repository.findById(saved.getId()).orElseThrow();
 
         assertEquals(saved.getId(), retrieved.getId());
         assertEquals("Player1", retrieved.getPlayerName());
@@ -45,13 +41,9 @@ class ScoreEntryRepositoryTest {
 
     @Test
     void testGeneratedIdsAreUnique() {
-        ScoreEntry first = repository.saveAndFlush(
-            new ScoreEntry("Player1", 10, GameStatus.LOST)
-        );
+        ScoreEntry first = repository.saveAndFlush(new ScoreEntry("Player1", 10, GameStatus.LOST));
 
-        ScoreEntry second = repository.saveAndFlush(
-            new ScoreEntry("Player2", 15, GameStatus.LOST)
-        );
+        ScoreEntry second = repository.saveAndFlush(new ScoreEntry("Player2", 15, GameStatus.LOST));
 
         assertNotNull(first.getId());
         assertNotNull(second.getId());
@@ -60,9 +52,7 @@ class ScoreEntryRepositoryTest {
 
     @Test
     void testRecordedAtIsGenerated() {
-        ScoreEntry entry = new ScoreEntry(
-            "Player1", 10, GameStatus.LOST
-        );
+        ScoreEntry entry = new ScoreEntry("Player1", 10, GameStatus.LOST);
 
         assertNull(entry.getRecordedAt());
 
@@ -72,24 +62,22 @@ class ScoreEntryRepositoryTest {
 
         entityManager.clear();
 
-        ScoreEntry retrieved = repository.findById(saved.getId())
-            .orElseThrow();
+        ScoreEntry retrieved = repository.findById(saved.getId()).orElseThrow();
 
         assertNotNull(retrieved.getRecordedAt());
     }
 
     @Test
     void testLeaderboardOrdering() {
-        repository.saveAllAndFlush(List.of(
-            new ScoreEntry("Player1", 5, GameStatus.LOST),
-            new ScoreEntry("Player2", 20, GameStatus.LOST),
-            new ScoreEntry("Player3", 10, GameStatus.LOST)
-        ));
+        repository.saveAllAndFlush(
+                List.of(
+                        new ScoreEntry("Player1", 5, GameStatus.LOST),
+                        new ScoreEntry("Player2", 20, GameStatus.LOST),
+                        new ScoreEntry("Player3", 10, GameStatus.LOST)));
 
         entityManager.clear();
 
-        List<ScoreEntry> scores =
-            repository.findTop10ByOrderByWaveReachedDesc();
+        List<ScoreEntry> scores = repository.findTop10ByOrderByWaveReachedDesc();
 
         assertEquals(3, scores.size());
         assertEquals(20, scores.get(0).getWaveReached());
@@ -100,16 +88,13 @@ class ScoreEntryRepositoryTest {
     @Test
     void testLeaderboardLimit() {
         for (int i = 1; i <= 15; i++) {
-            repository.save(
-                new ScoreEntry("Player" + i, i, GameStatus.LOST)
-            );
+            repository.save(new ScoreEntry("Player" + i, i, GameStatus.LOST));
         }
 
         repository.flush();
         entityManager.clear();
 
-        List<ScoreEntry> scores =
-            repository.findTop10ByOrderByWaveReachedDesc();
+        List<ScoreEntry> scores = repository.findTop10ByOrderByWaveReachedDesc();
 
         assertEquals(10, scores.size());
 
@@ -120,25 +105,23 @@ class ScoreEntryRepositoryTest {
 
     @Test
     void testEmptyLeaderboard() {
-        List<ScoreEntry> scores =
-            repository.findTop10ByOrderByWaveReachedDesc();
+        List<ScoreEntry> scores = repository.findTop10ByOrderByWaveReachedDesc();
 
         assertTrue(scores.isEmpty());
     }
 
     @Test
     void testLeaderboardWithIdenticalScores() {
-        repository.saveAllAndFlush(List.of(
-            new ScoreEntry("Player1", 10, GameStatus.LOST),
-            new ScoreEntry("Player2", 20, GameStatus.LOST),
-            new ScoreEntry("Player3", 20, GameStatus.LOST),
-            new ScoreEntry("Player4", 5, GameStatus.LOST)
-        ));
+        repository.saveAllAndFlush(
+                List.of(
+                        new ScoreEntry("Player1", 10, GameStatus.LOST),
+                        new ScoreEntry("Player2", 20, GameStatus.LOST),
+                        new ScoreEntry("Player3", 20, GameStatus.LOST),
+                        new ScoreEntry("Player4", 5, GameStatus.LOST)));
 
         entityManager.clear();
 
-        List<ScoreEntry> scores =
-            repository.findTop10ByOrderByWaveReachedDesc();
+        List<ScoreEntry> scores = repository.findTop10ByOrderByWaveReachedDesc();
 
         assertEquals(4, scores.size());
         assertEquals(20, scores.get(0).getWaveReached());

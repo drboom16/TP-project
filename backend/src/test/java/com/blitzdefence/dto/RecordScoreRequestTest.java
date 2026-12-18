@@ -1,5 +1,10 @@
 package com.blitzdefence.dto;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.blitzdefence.domain.GameStatus;
+import com.blitzdefence.web.dto.RecordScoreRequest;
+
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -8,11 +13,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.blitzdefence.domain.GameStatus;
-import com.blitzdefence.web.dto.RecordScoreRequest;
-
-import static org.junit.jupiter.api.Assertions.*;
-
+/** Tests the validation constraints for leaderboard score submissions. */
 class RecordScoreRequestTest {
 
     private static ValidatorFactory factory;
@@ -31,9 +32,10 @@ class RecordScoreRequestTest {
 
     @Test
     void testValidRequest() {
-        assertTrue(validator.validate(new RecordScoreRequest(
-            "Player1", 15, GameStatus.LOST
-        )).isEmpty());
+        assertTrue(
+                validator
+                        .validate(new RecordScoreRequest("Player1", 15, GameStatus.LOST))
+                        .isEmpty());
     }
 
     @Test
@@ -58,9 +60,10 @@ class RecordScoreRequestTest {
 
     @Test
     void testZeroWave() {
-        assertTrue(validator.validate(new RecordScoreRequest(
-            "Player1", 0, GameStatus.LOST
-        )).isEmpty());
+        assertTrue(
+                validator
+                        .validate(new RecordScoreRequest("Player1", 0, GameStatus.LOST))
+                        .isEmpty());
     }
 
     @Test
@@ -70,7 +73,8 @@ class RecordScoreRequestTest {
 
     @Test
     void testInProgressStatus() {
-        assertInvalidField(new RecordScoreRequest("Player1", 15, GameStatus.IN_PROGRESS), "validFinalStatus");
+        assertInvalidField(
+                new RecordScoreRequest("Player1", 15, GameStatus.IN_PROGRESS), "validFinalStatus");
     }
 
     private void assertInvalidField(RecordScoreRequest request, String field) {

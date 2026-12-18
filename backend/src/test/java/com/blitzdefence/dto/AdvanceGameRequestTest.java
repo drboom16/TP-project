@@ -1,16 +1,18 @@
 package com.blitzdefence.dto;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.blitzdefence.web.dto.AdvanceGameRequest;
+
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.blitzdefence.web.dto.AdvanceGameRequest;
-
-import static org.junit.jupiter.api.Assertions.*;
-
+/** Tests the validation constraints for game advancement requests. */
 class AdvanceGameRequestTest {
     private static ValidatorFactory factory;
     private static Validator validator;
@@ -28,7 +30,8 @@ class AdvanceGameRequestTest {
 
     @Test
     void testValidRequest() {
-        assertTrue(validator.validate(new AdvanceGameRequest(80, 150L, 100L, 50L, 75L, 3)).isEmpty());
+        assertTrue(
+                validator.validate(new AdvanceGameRequest(80, 150L, 100L, 50L, 75L, 3)).isEmpty());
     }
 
     @Test

@@ -1,8 +1,10 @@
 package com.blitzdefence.domain;
 
-import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.junit.jupiter.api.Test;
+
+/** Tests game advancement, resource updates and game status transitions. */
 class GameSessionTest {
     private GameSession session(int wave, GameStatus status) {
         return new GameSession("Player1", wave, 100, 100L, 80L, 60L, 100L, status);
@@ -45,14 +47,13 @@ class GameSessionTest {
 
     private void assertState(GameSession game, int wave, int hp, GameStatus status) {
         assertAll(
-            () -> assertEquals(wave, game.getCurrentWave()),
-            () -> assertEquals(hp, game.getBaseHp()),
-            () -> assertEquals(150L, game.getGold()),
-            () -> assertEquals(100L, game.getSteel()),
-            () -> assertEquals(50L, game.getCoal()),
-            () -> assertEquals(75L, game.getFood()),
-            () -> assertEquals(status, game.getStatus()),
-            () -> assertEquals("Player1", game.getPlayerName())
-        );
+                () -> assertEquals(wave, game.getCurrentWave()),
+                () -> assertEquals(hp, game.getBaseHp()),
+                () -> assertEquals(150L, game.getGold()),
+                () -> assertEquals(100L, game.getSteel()),
+                () -> assertEquals(50L, game.getCoal()),
+                () -> assertEquals(75L, game.getFood()),
+                () -> assertEquals(status, game.getStatus()),
+                () -> assertEquals("Player1", game.getPlayerName()));
     }
 }
