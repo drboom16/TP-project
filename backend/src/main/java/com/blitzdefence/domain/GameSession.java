@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 
@@ -21,6 +22,9 @@ public class GameSession {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    private Long version;
 
     private String playerName;
 
@@ -151,31 +155,36 @@ public class GameSession {
 
     /**
      * Advances the game by applying the updated base health and resource balances. Marks the game
-     * as LOST if base health reaches zero, or WON if the final wave is cleared. Otherwise,
-     * increments the current wave.
+     * as LOST if base health reaches zero, or WON if the final scripted wave is cleared.
+     * For a won game, the current wave is the last completed endless wave.
      *
      * @param baseHp the remaining base health
      * @param gold the updated gold balance
      * @param steel the updated steel balance
      * @param coal the updated coal balance
      * @param food the updated food balance
+     * @param finalWave the number of the final scripted wave
      */
-    public void advance(int baseHp, long gold, long steel, long coal, long food) {
-        if (status != GameStatus.IN_PROGRESS) {
+    public void advance(int baseHp, long gold, long steel, long coal, long food, int finalWave) {
+        if (status == GameStatus.LOST) {
             throw new IllegalStateException("Game has already finished");
         }
 
+        boolean continuing = status == GameStatus.WON;
         this.baseHp = baseHp;
         this.gold = gold;
         this.steel = steel;
         this.coal = coal;
         this.food = food;
 
+        if (continuing) {
+            currentWave++;
+        }
         if (this.baseHp == 0) {
             status = GameStatus.LOST;
-        } else if (currentWave == 10) {
+        } else if (!continuing && currentWave == finalWave) {
             status = GameStatus.WON;
-        } else {
+        } else if (!continuing) {
             currentWave++;
         }
     }

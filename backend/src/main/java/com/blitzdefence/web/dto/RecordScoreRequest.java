@@ -17,7 +17,7 @@ import jakarta.validation.constraints.Size;
  */
 public record RecordScoreRequest(
         @NotBlank @Size(max = 40) String playerName,
-        @Min(0) int waveReached,
+        @NotNull @Min(0) Integer waveReached,
         @NotNull GameStatus finalStatus) {
 
     /**

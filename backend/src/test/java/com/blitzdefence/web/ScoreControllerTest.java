@@ -139,6 +139,30 @@ class ScoreControllerTest {
         }
 
         @Test
+        void testMissingWave() throws Exception {
+            assertRejected("""
+                    {"playerName":"Player1","finalStatus":"LOST"}
+                    """);
+        }
+
+        @Test
+        void testNullWave() throws Exception {
+            assertRejected("""
+                    {"playerName":"Player1","waveReached":null,"finalStatus":"LOST"}
+                    """);
+        }
+
+        @Test
+        void testZeroWave() throws Exception {
+            when(repository.save(any(ScoreEntry.class))).thenAnswer(i -> i.getArgument(0));
+            mockMvc.perform(post(SCORE_URL).contentType(MediaType.APPLICATION_JSON).content("""
+                    {"playerName":"Player1","waveReached":0,"finalStatus":"LOST"}
+                    """))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.waveReached").value(0));
+        }
+
+        @Test
         void testMissingStatus() throws Exception {
             assertRejected(
                     """

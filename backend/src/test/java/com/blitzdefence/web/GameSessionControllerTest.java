@@ -14,10 +14,12 @@ import com.blitzdefence.repository.GameSessionRepository;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -46,9 +48,14 @@ class GameSessionControllerTest {
 
     @Nested
     class AdvanceTests {
+        @BeforeEach
+        void configureWaves() {
+            when(config.waves()).thenReturn(GameConfig.defaults().waves());
+        }
+
         private void stubSave(GameSession game) {
             when(repository.findById(1L)).thenReturn(Optional.of(game));
-            when(repository.save(any(GameSession.class))).thenAnswer(i -> i.getArgument(0));
+            when(repository.saveAndFlush(any(GameSession.class))).thenAnswer(i -> i.getArgument(0));
         }
 
         @Test
@@ -67,7 +74,7 @@ class GameSessionControllerTest {
                     .andExpect(jsonPath("$.coal").value(50))
                     .andExpect(jsonPath("$.food").value(75))
                     .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
-            verify(repository).save(same(game));
+            verify(repository).saveAndFlush(same(game));
             assertEquals(4, game.getCurrentWave());
         }
 
@@ -84,7 +91,7 @@ class GameSessionControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("WON"))
                     .andExpect(jsonPath("$.currentWave").value(10));
-            verify(repository).save(same(game));
+            verify(repository).saveAndFlush(same(game));
         }
 
         @Test
@@ -98,7 +105,7 @@ class GameSessionControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("LOST"))
                     .andExpect(jsonPath("$.baseHp").value(0));
-            verify(repository).save(same(game));
+            verify(repository).saveAndFlush(same(game));
         }
 
         @Test
@@ -109,7 +116,7 @@ class GameSessionControllerTest {
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(VALID))
                     .andExpect(status().isNotFound());
-            verify(repository, never()).save(any());
+            verify(repository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -125,7 +132,63 @@ class GameSessionControllerTest {
                 assertEquals(state, game.getStatus());
                 assertEquals(100, game.getBaseHp());
             }
-            verify(repository, never()).save(any());
+            verify(repository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void testStaleRetryAndEndlessContinuation() throws Exception {
+            GameSession game = session(10, GameStatus.IN_PROGRESS);
+            stubSave(game);
+            String wave10 = VALID.replace("\"currentWave\":3", "\"currentWave\":10");
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON).content(wave10))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WON"));
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON).content(wave10))
+                    .andExpect(status().isConflict());
+            String wave11 = wave10.replace("\"currentWave\":10", "\"currentWave\":11");
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON).content(wave11))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.currentWave").value(11))
+                    .andExpect(jsonPath("$.status").value("WON"));
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON).content(wave11))
+                    .andExpect(status().isConflict());
+            verify(repository, times(2)).saveAndFlush(same(game));
+        }
+
+        @Test
+        void testStaleInProgressWave() throws Exception {
+            GameSession game = session(4, GameStatus.IN_PROGRESS);
+            when(repository.findById(1L)).thenReturn(Optional.of(game));
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON).content(VALID))
+                    .andExpect(status().isConflict());
+            assertEquals(100, game.getBaseHp());
+            verify(repository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void testConcurrentUpdateReturnsConflict() throws Exception {
+            when(repository.findById(1L)).thenReturn(Optional.of(session(3, GameStatus.IN_PROGRESS)));
+            when(repository.saveAndFlush(any(GameSession.class)))
+                    .thenThrow(new OptimisticLockingFailureException("concurrent update"));
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON).content(VALID))
+                    .andExpect(status().isConflict());
+        }
+
+        @Test
+        void testSessionResponseSpellingAccepted() throws Exception {
+            stubSave(session(3, GameStatus.IN_PROGRESS));
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON)
+                            .content(VALID.replace("baseHP", "baseHp")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.baseHp").value(80));
+        }
+
+        @Test
+        void testVictoryUsesConfiguredWaveCount() throws Exception {
+            when(config.waves()).thenReturn(GameConfig.defaults().waves().subList(0, 2));
+            stubSave(session(2, GameStatus.IN_PROGRESS));
+            mockMvc.perform(patch(ADVANCE_URL).contentType(MediaType.APPLICATION_JSON)
+                            .content(VALID.replace("\"currentWave\":3", "\"currentWave\":2")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.currentWave").value(2))
+                    .andExpect(jsonPath("$.status").value("WON"));
         }
 
         @Test

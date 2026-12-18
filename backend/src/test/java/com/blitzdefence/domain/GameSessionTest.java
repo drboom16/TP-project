@@ -13,36 +13,48 @@ class GameSessionTest {
     @Test
     void testAdvanceUpdatesResourcesAndWave() {
         GameSession game = session(3, GameStatus.IN_PROGRESS);
-        game.advance(80, 150L, 100L, 50L, 75L);
+        game.advance(80, 150L, 100L, 50L, 75L, 10);
         assertState(game, 4, 80, GameStatus.IN_PROGRESS);
     }
 
     @Test
     void testAdvanceToFinalWave() {
         GameSession game = session(9, GameStatus.IN_PROGRESS);
-        game.advance(80, 150L, 100L, 50L, 75L);
+        game.advance(80, 150L, 100L, 50L, 75L, 10);
         assertState(game, 10, 80, GameStatus.IN_PROGRESS);
     }
 
     @Test
     void testWin() {
         GameSession game = session(10, GameStatus.IN_PROGRESS);
-        game.advance(80, 150L, 100L, 50L, 75L);
+        game.advance(80, 150L, 100L, 50L, 75L, 10);
         assertState(game, 10, 80, GameStatus.WON);
     }
 
     @Test
     void testLoss() {
         GameSession game = session(3, GameStatus.IN_PROGRESS);
-        game.advance(0, 150L, 100L, 50L, 75L);
+        game.advance(0, 150L, 100L, 50L, 75L, 10);
         assertState(game, 3, 0, GameStatus.LOST);
     }
 
     @Test
     void testLossOnFinalWave() {
         GameSession game = session(10, GameStatus.IN_PROGRESS);
-        game.advance(0, 150L, 100L, 50L, 75L);
+        game.advance(0, 150L, 100L, 50L, 75L, 10);
         assertState(game, 10, 0, GameStatus.LOST);
+    }
+
+    @Test
+    void testConfiguredVictoryAndEndlessProgression() {
+        GameSession game = session(2, GameStatus.IN_PROGRESS);
+        game.advance(80, 150L, 100L, 50L, 75L, 2);
+        assertState(game, 2, 80, GameStatus.WON);
+        game.advance(80, 150L, 100L, 50L, 75L, 2);
+        assertState(game, 3, 80, GameStatus.WON);
+        game.advance(0, 150L, 100L, 50L, 75L, 2);
+        assertState(game, 4, 0, GameStatus.LOST);
+        assertThrows(IllegalStateException.class, () -> game.advance(80, 150L, 100L, 50L, 75L, 2));
     }
 
     private void assertState(GameSession game, int wave, int hp, GameStatus status) {

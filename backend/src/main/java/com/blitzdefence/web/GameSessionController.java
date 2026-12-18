@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -63,12 +64,12 @@ public class GameSessionController {
     }
 
     /**
-     * Advances an in-progress game and persists its updated state.
+     * Advances a game and persists its updated state.
      *
      * @param id the ID of the game session to advance
      * @param request the updated game state after the wave
      * @return 200 OK with the updated session, 404 Not Found if the session does not exist, or 409
-     *     Conflict if the game has already finished
+     *     Conflict if the game is lost, the reported wave is stale, or a concurrent update wins
      */
     @PatchMapping("/{id}/advance")
     public ResponseEntity<GameSession> advanceGame(
@@ -76,7 +77,12 @@ public class GameSessionController {
         return repository
                 .findById(id)
                 .map(session -> {
-                    if (session.getStatus() != GameStatus.IN_PROGRESS) {
+                    long expectedWave = session.getCurrentWave();
+                    if (session.getStatus() == GameStatus.WON) {
+                        expectedWave++;
+                    }
+                    if (session.getStatus() == GameStatus.LOST
+                            || request.currentWave() != expectedWave) {
                         return ResponseEntity.status(HttpStatus.CONFLICT).<GameSession>build();
                     }
 
@@ -85,9 +91,14 @@ public class GameSessionController {
                             request.gold(),
                             request.steel(),
                             request.coal(),
-                            request.food());
+                            request.food(),
+                            config.waves().size());
 
-                    return ResponseEntity.ok(repository.save(session));
+                    try {
+                        return ResponseEntity.ok(repository.saveAndFlush(session));
+                    } catch (OptimisticLockingFailureException ex) {
+                        return ResponseEntity.status(HttpStatus.CONFLICT).<GameSession>build();
+                    }
                 })
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
