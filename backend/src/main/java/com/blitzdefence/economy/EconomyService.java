@@ -80,6 +80,8 @@ public class EconomyService {
      * Output is multiplied by {@code outputMultiplierPerLevel} once per level.
      */
     public long effectiveOutput(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
+
+
         // TODO(trainee): base = spec.producesPerTurn(); multiply by 1.25 per level, floor it.
         throw new UnsupportedOperationException("EconomyService.effectiveOutput not implemented yet");
     }

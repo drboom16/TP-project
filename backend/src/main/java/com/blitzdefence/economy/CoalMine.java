@@ -3,16 +3,18 @@ package com.blitzdefence.economy;
 import com.blitzdefence.domain.ResourceType;
 
 public class CoalMine implements Produceable {
-    public void produce(ResourceBank bank) {
-        try {
-            bank.spend(new Cost(0, 0, 0, 25));
-            bank.add(ResourceType.COAL, 1000);
+    private Farm theFarm;
 
-        } catch (ResourceBank.InsufficientResourcesException e) {
-            System.out.println("Not enough food");
-        }
-
+    public CoalMine() {
+        this.theFarm = new Farm(100);
     }
 
+    public void produce(ResourceBank bank) {
+        theFarm.produce(bank, ResourceType.COAL);
+    }
+
+    public void plantEfficiencyLevel(ResourceBank bank, PlacedBuilding theBuilding, BuildingStore theMap) {
+        theFarm.plantEfficiencyLevel(bank, theBuilding, theMap, this);
+    }
     
 }

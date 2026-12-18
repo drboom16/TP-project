@@ -3,14 +3,17 @@ package com.blitzdefence.economy;
 import com.blitzdefence.domain.ResourceType;
 
 public class SteelMill implements Produceable {
+    private Farm theFarm;
+
+    public SteelMill() {
+        this.theFarm = new Farm(300);
+    }
+
     public void produce(ResourceBank bank) {
-        try {
-            bank.spend(new Cost(0, 0, 0, 25));
-            bank.add(ResourceType.STEEL, 1000);
+        theFarm.produce(bank, ResourceType.STEEL);
+    }
 
-        } catch (ResourceBank.InsufficientResourcesException e) {
-            System.out.println("Not enough food");
-        }
-
+    public void plantEfficiencyLevel(ResourceBank bank, PlacedBuilding theBuilding, BuildingStore theMap) {
+        theFarm.plantEfficiencyLevel(bank, theBuilding, theMap, this);
     }
 }
