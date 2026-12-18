@@ -5,7 +5,7 @@ public class FoodFarm implements Produceable {
     private Farm theFarm;
 
     public FoodFarm() {
-        this.theFarm = new Farm(100);
+        this.theFarm = new Farm(100, "farm", ResourceType.FOOD, "Farm");
 
     }
 
@@ -17,7 +17,7 @@ public class FoodFarm implements Produceable {
         }
     }
 
-    public void plantEfficiencyLevel(ResourceBank bank, PlacedBuilding theBuilding, BuildingStore theMap) {
-        theFarm.plantEfficiencyLevel(bank, theBuilding, theMap, this);
+    public void plantEfficiencyLevel(ResourceBank bank) {
+        theFarm.plantEfficiencyLevel(bank);
     }
 }

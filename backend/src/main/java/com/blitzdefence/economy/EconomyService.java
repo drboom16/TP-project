@@ -79,7 +79,7 @@ public class EconomyService {
      * Effective per-turn output of a plant after {@code plantEfficiencyLevel} upgrades.
      * Output is multiplied by {@code outputMultiplierPerLevel} once per level.
      */
-    public long effectiveOutput(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
+    public static long effectiveOutput(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
         return (long) (Math.floor(spec.producesPerTurn() * Math.pow(1.25, plantEfficiencyLevel)));
     }
 
@@ -87,7 +87,7 @@ public class EconomyService {
      * Effective food upkeep of a building after {@code plantEfficiencyLevel} upgrades
      * (upkeep is multiplied by {@code upkeepMultiplierPerLevel} once per level).
      */
-    public long effectiveUpkeepFood(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
+    public static long effectiveUpkeepFood(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
         return (long) (Math.floor(spec.upkeepFood() * Math.pow(1.15, plantEfficiencyLevel)));
     }
 
