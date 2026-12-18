@@ -1,38 +1,56 @@
 package com.blitzdefence.web;
 
+import com.blitzdefence.domain.ScoreEntry;
+import com.blitzdefence.repository.ScoreEntryRepository;
+import com.blitzdefence.web.dto.RecordScoreRequest;
+
+import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
- * Leaderboard endpoints.
- *
- * <p>TODO(trainee 2 — persistence & API) — implement once {@code ScoreEntry} + {@code ScoreEntryRepository}
- * are real. Inject the repository (constructor injection, like {@link ConfigController} and
- * {@link GameSessionController}), then:</p>
- * <ul>
- *   <li>{@code GET /api/scores} → return the top scores;</li>
- *   <li>{@code POST /api/scores} → record a finished game (validate the body with a DTO +
- *       {@code @Valid}, like {@code NewGameRequest}).</li>
- * </ul>
- *
- * <p>Both endpoints return 501 Not Implemented until you build them — but the app boots and
- * every other endpoint works.</p>
+ * REST controller for retrieving leaderboard entries and recording the results of finished games.
  */
 @RestController
 @RequestMapping("/api/scores")
 public class ScoreController {
 
-    @GetMapping
-    public ResponseEntity<Void> leaderboard() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    private final ScoreEntryRepository repository;
+
+    public ScoreController(ScoreEntryRepository repository) {
+        this.repository = repository;
     }
 
+    /**
+     * Retrieves the ten highest-ranked leaderboard entries.
+     *
+     * @return 200 OK with up to ten entries ordered by wave reached
+     */
+    @GetMapping
+    public ResponseEntity<List<ScoreEntry>> leaderboard() {
+        return ResponseEntity.ok(repository.findTop10ByOrderByWaveReachedDesc());
+    }
+
+    /**
+     * Records a finished game's result on the leaderboard.
+     *
+     * @param request the validated game result to record
+     * @return 201 Created with the persisted leaderboard entry
+     */
     @PostMapping
-    public ResponseEntity<Void> recordScore() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    public ResponseEntity<ScoreEntry> recordScore(@Valid @RequestBody RecordScoreRequest request) {
+        ScoreEntry entry =
+                new ScoreEntry(request.playerName(), request.waveReached(), request.finalStatus());
+
+        ScoreEntry saved = repository.save(entry);
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 }

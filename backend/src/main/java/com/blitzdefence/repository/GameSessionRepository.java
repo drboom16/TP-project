@@ -12,6 +12,5 @@ import java.util.List;
  * it from the method name. Copy this pattern for {@code ScoreEntryRepository}.
  */
 public interface GameSessionRepository extends JpaRepository<GameSession, Long> {
-
     List<GameSession> findByStatus(GameStatus status);
 }
