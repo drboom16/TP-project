@@ -80,8 +80,7 @@ public class EconomyService {
      * Output is multiplied by {@code outputMultiplierPerLevel} once per level.
      */
     public long effectiveOutput(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
-        // TODO(trainee): base = spec.producesPerTurn(); multiply by 1.25 per level, floor it.
-        throw new UnsupportedOperationException("EconomyService.effectiveOutput not implemented yet");
+        return (long) (Math.floor(spec.producesPerTurn() * Math.pow(1.25, plantEfficiencyLevel)));
     }
 
     /**
@@ -89,8 +88,7 @@ public class EconomyService {
      * (upkeep is multiplied by {@code upkeepMultiplierPerLevel} once per level).
      */
     public long effectiveUpkeepFood(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
-        // TODO(trainee): base = spec.upkeepFood(); multiply by 1.15 per level, round as you see fit.
-        throw new UnsupportedOperationException("EconomyService.effectiveUpkeepFood not implemented yet");
+        return (long) (Math.floor(spec.upkeepFood() * Math.pow(1.15, plantEfficiencyLevel)));
     }
 
     private GameConfig.GunSpec findGun(String gunId) {

@@ -11,6 +11,7 @@ public record PlacedBuilding(
         String buildingId,
         int plantEfficiencyLevel,
         long totalGoldSpent,
-        Produceable theBuilding
+        Produceable theBuilding,
+        long session
 ) {
 }
