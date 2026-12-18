@@ -10,6 +10,7 @@ package com.blitzdefence.economy;
 public record PlacedBuilding(
         String buildingId,
         int plantEfficiencyLevel,
-        long totalGoldSpent
+        long totalGoldSpent,
+        Produceable theBuilding
 ) {
 }
