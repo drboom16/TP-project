@@ -11,5 +11,6 @@ public record PlacedGun(
         int crewTrainingLevel,
         int improvedMunitionsLevel,
         long totalSteelSpent
+        
 ) {
 }

@@ -1,6 +1,7 @@
 package com.blitzdefence.combat;
 
 import com.blitzdefence.config.GameConfig;
+import com.blitzdefence.economy.ResourceBank;
 
 import java.util.Comparator;
 import java.util.List;
@@ -19,7 +20,7 @@ import java.util.Optional;
  *       have elapsed (drive this with {@link #tick(double)}).</li>
  * </ul>
  */
-public class Gun {
+public class Gun implements Upkeepable {
 
     private final String typeId;
     private final int damage;
@@ -27,10 +28,18 @@ public class Gun {
     private final int rangeTiles;
     private final double positionTiles;
     private double cooldownRemaining;
+    private Upkeepable gunType;
 
     /** Build a gun from its config spec, placed at {@code positionTiles} along the corridor. */
     public Gun(GameConfig.GunSpec spec, double positionTiles) {
         this(spec.id(), spec.damage(), spec.reloadSeconds(), spec.rangeTiles(), positionTiles);
+        if (spec.id() == "light") {
+            this.gunType = new LightGun();
+        } else if (spec.id() == "standard") {
+            this.gunType = new StandardGun();
+        } else {
+            this.gunType = new HeavyGun();
+        }
     }
 
     public Gun(String typeId, int damage, double reloadSeconds, int rangeTiles, double positionTiles) {
@@ -90,6 +99,10 @@ public class Gun {
         target.takeDamage(damage);
         cooldownRemaining = reloadSeconds;
         return target.isDestroyed();
+    }
+
+    public boolean upKeep(ResourceBank bank) {
+        return gunType.upKeep(bank);
     }
 
     public String typeId() { return typeId; }

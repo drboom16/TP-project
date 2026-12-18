@@ -1,9 +1,12 @@
 package com.blitzdefence.economy;
 
+import com.blitzdefence.combat.Gun;
 import com.blitzdefence.config.GameConfig;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.ArrayList;
+import com.blitzdefence.combat.Upkeepable;
 
 /**
  * Runs production, upkeep and shortages at the end of a wave.
@@ -44,8 +47,33 @@ public class EconomyService {
             List<PlacedBuilding> buildings,
             List<PlacedGun> guns) {
         // TODO(trainee): implement the three-step turn order described in the class javadoc.
-        throw new UnsupportedOperationException("EconomyService.runProductionAndUpkeep not implemented yet");
+        List<String> stoppedGuns = new ArrayList<>();
+        for (PlacedBuilding theBuilding : buildings) {
+            if (returnBuilding(theBuilding) instanceof FoodFarm) {
+                returnBuilding(theBuilding).produce(bank);
+            }
+        }
+
+        for (PlacedBuilding theBuilding : buildings) {
+            if (!(returnBuilding(theBuilding) instanceof FoodFarm)) {
+                returnBuilding(theBuilding).produce(bank);
+            }
+        }
+
+        for (PlacedGun theGun : guns) {
+            Upkeepable thisGun = new Gun(findGun(theGun.gunId()), 0.0);
+            if (!thisGun.upKeep(bank)) {
+                stoppedGuns.add(theGun.gunId());
+            }
+        }
+        return stoppedGuns;
     }
+
+    public Produceable returnBuilding(PlacedBuilding building) {
+        return building.theBuilding();
+    }
+
+
 
     /**
      * Effective per-turn output of a plant after {@code plantEfficiencyLevel} upgrades.
@@ -63,5 +91,12 @@ public class EconomyService {
     public long effectiveUpkeepFood(GameConfig.BuildingSpec spec, int plantEfficiencyLevel) {
         // TODO(trainee): base = spec.upkeepFood(); multiply by 1.15 per level, round as you see fit.
         throw new UnsupportedOperationException("EconomyService.effectiveUpkeepFood not implemented yet");
+    }
+
+    private GameConfig.GunSpec findGun(String gunId) {
+        return config.guns().stream()
+                .filter(g -> g.id().equals(gunId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown gun id: " + gunId));
     }
 }
