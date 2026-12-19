@@ -112,6 +112,7 @@ export class Board {
     if (unit.kind === "gun") this.stock.steel += refund;
     else this.stock.gold += refund;
     this.occupants = this.occupants.filter((item) => item !== unit);
+    this.dryGuns.delete(`${unit.c},${unit.r}`);
     this.selection = this.describe(unit.c, unit.r);
     this.revision += 1;
   }
@@ -217,6 +218,7 @@ export class Board {
     this.dryGuns = new Set();
     this.lastYields = [];
     this.cleared = new Set();
+    this.selection = { kind: "none", c: 0, r: 0, w: 0, h: 0 };
     this.occupants = this.map.showcase.map((unit) => ({
       c: unit.c,
       r: unit.r,

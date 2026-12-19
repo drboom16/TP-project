@@ -64,8 +64,22 @@ describe("Board", () => {
     expect(game.selection.kind).toBe("grass");
 
     game.restart();
+    expect(game.selection.kind).toBe("none");
+    const steel = game.stock.steel;
+    game.place("gun", "standard");
+    expect(game.stock.steel).toBe(steel);
+    expect(game.occupantAt(rock.c, rock.r)).toBeFalsy();
     game.select(rock.c, rock.r);
     expect(game.selection.reason).toBe("scenery");
+  });
+
+  it("selling a dry gun drops it from the shortage list", () => {
+    const game = board();
+    const gun = game.occupants.find((unit) => unit.kind === "gun")!;
+    game.dryGuns = new Set([`${gun.c},${gun.r}`]);
+    if (game.selection.c !== gun.c || game.selection.r !== gun.r) game.select(gun.c, gun.r);
+    game.sell();
+    expect(game.dryGuns.size).toBe(0);
   });
 
   it("wins after surviving wave 10, then can continue endless", () => {

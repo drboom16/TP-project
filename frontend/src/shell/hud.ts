@@ -127,7 +127,9 @@ function renderPanel(board: Board): string {
   const preview = productionPreview(board);
   const wave = config.waves.find((item) => item.wave === board.wave);
   const head = header(board, preview.dry);
-  const short = new Set([...board.dryGuns, ...preview.dry]).size;
+  const short = board.occupants.filter(
+    (unit) => unit.kind === "gun" && (board.dryGuns.has(`${unit.c},${unit.r}`) || preview.dry.has(`${unit.c},${unit.r}`)),
+  ).length;
   const coalWarning = short
     ? `<span class="tag tag-warn" title="Guns that can't pay coal upkeep sit out the next wave">⚠ ${short} gun${short === 1 ? "" : "s"} short of coal: build coal mines</span>`
     : "";

@@ -81,4 +81,25 @@ describe("waveSim", () => {
     expect(state.bombers[0].destroyed).toBe(false);
     expect(state.baseHp).toBe(95);
   });
+
+  it("a full wave ends the same at every game speed and frame rate", () => {
+    const longPath = Array.from({ length: 40 }, (_, c) => ({ c, r: 0 }));
+    const guns = () => [
+      gun({ c: 6, damage: 1, reload: 0.5, range: 2 }),
+      gun({ c: 14, damage: 10, reload: 3, range: 4 }),
+      gun({ c: 26, damage: 30, reload: 5.1, range: 6 }),
+    ];
+    const run = (frameDt: number) => {
+      const state = createWaveSim(fallbackConfig, ["light", "standard", "light", "standard", "heavy", "light"], guns(), 100);
+      let shots = 0;
+      while (!state.finished) {
+        shots += advanceWave(state, longPath, frameDt).filter((event) => event.kind === "fire").length;
+      }
+      return { baseHp: state.baseHp, kills: state.bombers.filter((b) => b.destroyed).length, shots };
+    };
+    const normal = run((1 / 60) * 2);
+    expect(run((1 / 60) * 2 * 2)).toEqual(normal);
+    expect(run((1 / 60) * 2 * 5)).toEqual(normal);
+    expect(run(0.37)).toEqual(normal);
+  });
 });
