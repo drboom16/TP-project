@@ -25,20 +25,21 @@ import java.util.Optional;
  */
 public class Gun implements Upkeepable {
 
-    private String typeId;
+    private final String typeId;
     private int damage;
     private double reloadSeconds;
     private final int rangeTiles;
     private final double positionTiles;
     private double cooldownRemaining;
     private int upkeep;
+    private long totalCost;
 
     private final Map<String, Integer> upgradeLevels = new HashMap<>();
 
     /** Build a gun from its config spec, placed at {@code positionTiles} along the corridor. */
     public Gun(GameConfig.GunSpec spec, double positionTiles) {
         if (spec.damage() <= 0) {
-            throw new IllegalArgumentException("damage must be > 0, was " + damage);
+            throw new IllegalArgumentException("damage must be > 0, was " + spec.damage());
         }
         typeId = spec.id();
         damage = spec.damage();
@@ -47,18 +48,7 @@ public class Gun implements Upkeepable {
         this.positionTiles = positionTiles;
         cooldownRemaining = 0;
         upkeep = spec.upkeepCoal();
-    }
-
-    public Gun(String typeId, int damage, double reloadSeconds, int rangeTiles, double positionTiles) {
-        if (damage <= 0) {
-            throw new IllegalArgumentException("damage must be > 0, was " + damage);
-        }
-        this.typeId = typeId;
-        this.damage = damage;
-        this.reloadSeconds = reloadSeconds;
-        this.rangeTiles = rangeTiles;
-        this.positionTiles = positionTiles;
-        this.cooldownRemaining = 0;
+        totalCost = spec.costSteel();
     }
 
     /** Advance the reload timer by the given number of seconds. */
@@ -121,23 +111,33 @@ public class Gun implements Upkeepable {
         return upgradeLevels.getOrDefault(upgradeId, 0);
     }
 
-    public void upgrade(ResourceBank bank, GameConfig.UpgradeSpec spec) {
+    public boolean upgrade(ResourceBank bank, GameConfig.UpgradeSpec spec) {
         int level = getUpgradeLevel(spec.id());
 
         if (level >= spec.maxLevels()) {
             throw new IllegalStateException("Max upgrade level reached");
         }
 
-        try {
-            damage = (int) Math.round(damage * spec.damageMultiplierPerLevel());
-            reloadSeconds *= spec.reloadMultiplierPerLevel();
-            upkeep = (int) Math.round(upkeep * spec.upkeepMultiplierPerLevel());
-
-            upgradeLevels.put(spec.id(), level + 1);
-
-        } catch (ResourceBank.InsufficientResourcesException e) {
-            System.out.println("Not enough gold");
+        if (!"crew_training".equals(spec.id())
+                && !"improved_munitions".equals(spec.id())) {
+            throw new IllegalArgumentException("Invalid gun upgrade: " + spec.id());
         }
+
+        long cost = Math.round(totalCost * spec.costFractionOfSpent());
+
+        try {
+            bank.spend(new Cost(0, cost, 0, 0));
+        } catch (ResourceBank.InsufficientResourcesException e) {
+            return false;
+        }
+
+        damage = (int) Math.round(damage * spec.damageMultiplierPerLevel());
+        reloadSeconds *= spec.reloadMultiplierPerLevel();
+        upkeep = (int) Math.round(upkeep * spec.upkeepMultiplierPerLevel());
+        totalCost += cost;
+
+        upgradeLevels.put(spec.id(), level + 1);
+        return true;
     }
 
     public String typeId() { return typeId; }
@@ -146,4 +146,6 @@ public class Gun implements Upkeepable {
     public int rangeTiles() { return rangeTiles; }
     public double positionTiles() { return positionTiles; }
     public double cooldownRemaining() { return cooldownRemaining; }
+    public int upkeep() { return upkeep; }
+    public long totalCost() { return totalCost; }
 }
