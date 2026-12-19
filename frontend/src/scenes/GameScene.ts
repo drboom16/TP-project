@@ -3,9 +3,9 @@ import { advanceSession, fetchWave, recordScore, startGame, type GameSession } f
 import { localWave } from "../combat/waves";
 import {
   bomberCell,
+  advanceWave,
   createWaveSim,
   pickTarget,
-  tickWave,
   type WaveSimState,
 } from "../combat/waveSim";
 import type { GameConfig } from "../config/types";
@@ -157,7 +157,7 @@ export class GameScene extends Phaser.Scene {
     for (const actor of this.actors) actor.tick?.(this.elapsed);
     const simStep = this.paused ? 0 : delta * this.speed * SIM_TIME_SCALE;
     if (simStep > 0 && this.sim && this.board.phase === "wave" && !this.resolving) {
-      const events = tickWave(this.sim, activeMap.path, simStep / 1000);
+      const events = advanceWave(this.sim, activeMap.path, simStep / 1000);
       this.syncLiveBombers();
       this.collectShots(events);
       this.drawBeams();
