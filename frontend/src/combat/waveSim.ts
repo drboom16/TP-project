@@ -29,6 +29,7 @@ export interface WaveSimState {
   guns: SimGun[];
   baseHp: number;
   elapsed: number;
+  accumulated: number;
   nextSpawnAt: number;
   spawnIndex: number;
   finished: boolean;
@@ -44,6 +45,7 @@ export interface WaveEvent {
 }
 
 const SPAWN_GAP = 0.7;
+const SIM_STEP = 1 / 60;
 
 export function createWaveSim(
   config: GameConfig,
@@ -70,11 +72,25 @@ export function createWaveSim(
     guns: guns.map((gun) => ({ ...gun, cooldown: 0 })),
     baseHp,
     elapsed: 0,
+    accumulated: 0,
     nextSpawnAt: 0,
     spawnIndex: 0,
     finished: false,
     lost: false,
   };
+}
+
+/** Advance combat in fixed steps, retaining partial steps between frames. */
+export function advanceWave(state: WaveSimState, path: Cell[], dt: number): WaveEvent[] {
+  const events: WaveEvent[] = [];
+  if (state.finished || dt <= 0) return events;
+  state.accumulated += dt;
+  while (state.accumulated + 1e-9 >= SIM_STEP && !state.finished) {
+    state.accumulated = Math.max(0, state.accumulated - SIM_STEP);
+    events.push(...tickWave(state, path, SIM_STEP));
+  }
+  if (state.finished) state.accumulated = 0;
+  return events;
 }
 
 /** Advance the fight by `dt` seconds. Mutates the state and returns the events from this tick. */

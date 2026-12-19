@@ -87,6 +87,8 @@ export interface GameConfig {
     scrapRefundFraction: number;
     destroyedLineGunRefundFraction: number;
     farmOutputFactorWhenNoCoal: number;
+    /** Gold to clear one tile of rocks, trees or bushes. */
+    clearSceneryGoldPerTile: number;
   };
 }
 

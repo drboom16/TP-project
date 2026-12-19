@@ -75,5 +75,6 @@ export const fallbackConfig: GameConfig = {
     scrapRefundFraction: 0.5,
     destroyedLineGunRefundFraction: 0.5,
     farmOutputFactorWhenNoCoal: 0.25,
+    clearSceneryGoldPerTile: 150,
   },
 };

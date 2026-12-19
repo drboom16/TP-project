@@ -39,6 +39,9 @@ class EconomyServiceTest {
     /** Fresh per test: JUnit creates a new test instance for every test, nested ones included. */
     private final BuildingStore store = new BuildingStore();
 
+    /** Each placed building gets its own tile, since the store allows one building per tile. */
+    private int nextCol = 0;
+
     // ---- building / gun factories --------------------------------------------------------
 
     // Factories build for the default session; place(sessionId, ...) re-stamps the session id so
@@ -59,8 +62,13 @@ class EconomyServiceTest {
     /** Place buildings into a session's slot in the store, tagging each with that session id. */
     private void place(long sessionId, PlacedBuilding... buildings) {
         for (PlacedBuilding b : buildings) {
-            store.get(sessionId).add(inSession(sessionId, b));
+            store.add(sessionId, new BuildingPlacement(nextCol++, 0, inSession(sessionId, b)));
         }
+    }
+
+    /** The buildings the store holds for a session. */
+    private List<PlacedBuilding> buildings(long sessionId) {
+        return store.list(sessionId).stream().map(BuildingPlacement::building).toList();
     }
 
     /** Place buildings into the default test session. */
@@ -70,7 +78,7 @@ class EconomyServiceTest {
 
     /** Run one economy step for a session, using the buildings the store holds for it. */
     private List<String> run(long sessionId, ResourceBank bank, List<PlacedGun> guns) {
-        return economy.runProductionAndUpkeep(bank, store.get(sessionId), guns);
+        return economy.runProductionAndUpkeep(bank, buildings(sessionId), guns);
     }
 
     /** Run one economy step for the default test session. */
@@ -116,7 +124,7 @@ class EconomyServiceTest {
         void storeHoldsPlacedBuildings() {
             place(farm(), steelMill());
 
-            assertThat(store.get(SESSION))
+            assertThat(buildings(SESSION))
                     .extracting(PlacedBuilding::buildingId)
                     .containsExactly("farm", "steel_mill");
         }
@@ -127,14 +135,14 @@ class EconomyServiceTest {
             place(SESSION, farm());
             place(OTHER_SESSION, steelMill(), coalMine());
 
-            assertThat(store.get(SESSION)).extracting(PlacedBuilding::session).containsOnly(SESSION);
-            assertThat(store.get(OTHER_SESSION)).extracting(PlacedBuilding::session).containsOnly(OTHER_SESSION);
+            assertThat(buildings(SESSION)).extracting(PlacedBuilding::session).containsOnly(SESSION);
+            assertThat(buildings(OTHER_SESSION)).extracting(PlacedBuilding::session).containsOnly(OTHER_SESSION);
         }
 
         @Test
         @DisplayName("A session nobody has built in starts with no buildings")
         void unknownSessionIsEmpty() {
-            assertThat(store.get(99L)).isEmpty();
+            assertThat(store.list(99L)).isEmpty();
         }
 
         @Test

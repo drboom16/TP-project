@@ -66,8 +66,7 @@ export const campaignMap: MapDefinition = {
   ],
   showcase: [
     { kind: "gun", specId: "standard", c: 7, r: 4 },
-    { kind: "gun", specId: "light", c: 12, r: 4 },
-    { kind: "gun", specId: "heavy", c: 20, r: 7 },
+    { kind: "gun", specId: "light", c: 27, r: 4 },
     { kind: "plant", specId: "farm", c: 2, r: 2 },
     { kind: "plant", specId: "coal_mine", c: 2, r: 4 },
     { kind: "plant", specId: "steel_mill", c: 2, r: 6 },

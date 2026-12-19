@@ -1,6 +1,5 @@
 import type { BuildingSpec, GameConfig, GunSpec, ResourceType, Resources } from "../config/types";
-import { sceneryAt } from "../map/compile";
-import type { CompiledMap } from "../map/types";
+import type { CompiledMap, PlacedScenery, SceneryKind } from "../map/types";
 
 export interface Occupant {
   c: number;
@@ -22,6 +21,7 @@ export interface Selection {
   h: number;
   reason?: "path" | "river" | "bridge" | "scenery";
   label?: string;
+  sceneryKind?: SceneryKind;
 }
 
 export type UpgradeTrack = "crew" | "munitions" | "efficiency";
@@ -50,6 +50,8 @@ export class Board {
   revision = 0;
   /** Plants that actually produced on the last resolved turn. */
   lastYields: PlantYield[] = [];
+  /** Scenery the player has paid to clear, keyed by its top-left cell. */
+  cleared = new Set<string>();
 
   constructor(
     readonly config: GameConfig,
@@ -110,6 +112,7 @@ export class Board {
     if (unit.kind === "gun") this.stock.steel += refund;
     else this.stock.gold += refund;
     this.occupants = this.occupants.filter((item) => item !== unit);
+    this.dryGuns.delete(`${unit.c},${unit.r}`);
     this.selection = this.describe(unit.c, unit.r);
     this.revision += 1;
   }
@@ -153,6 +156,27 @@ export class Board {
     this.revision += 1;
   }
 
+  /** Gold to clear the selected scenery, or null if it can't be cleared (peaks stay). */
+  clearCost(): number | null {
+    const { selection } = this;
+    if (selection.reason !== "scenery" || selection.sceneryKind === "peak") return null;
+    return this.config.economyRules.clearSceneryGoldPerTile * selection.w * selection.h;
+  }
+
+  clearScenery(): void {
+    const cost = this.clearCost();
+    if (this.phase !== "build" || cost === null || this.stock.gold < cost) return;
+    this.stock.gold -= cost;
+    const { c, r } = this.selection;
+    this.cleared.add(`${c},${r}`);
+    this.selection = this.describe(c, r);
+    this.revision += 1;
+  }
+
+  isCleared(item: PlacedScenery): boolean {
+    return this.cleared.has(`${item.c},${item.r}`);
+  }
+
   beginWave(): void {
     if (this.phase !== "build") return;
     this.phase = "wave";
@@ -193,6 +217,8 @@ export class Board {
     this.endless = false;
     this.dryGuns = new Set();
     this.lastYields = [];
+    this.cleared = new Set();
+    this.selection = { kind: "none", c: 0, r: 0, w: 0, h: 0 };
     this.occupants = this.map.showcase.map((unit) => ({
       c: unit.c,
       r: unit.r,
@@ -232,9 +258,11 @@ export class Board {
     if (unit) return { kind: unit.kind, c: unit.c, r: unit.r, w: 1, h: 1 };
     const terrain = this.map.terrain[r][c];
     if (terrain === "base") return { kind: "base", c, r, w: 1, h: 1 };
-    const scenery = sceneryAt(this.map, c, r);
+    const scenery = this.map.scenery.find(
+      (item) => !this.isCleared(item) && c >= item.c && c < item.c + item.w && r >= item.r && r < item.r + item.h,
+    );
     if (scenery) {
-      return { kind: "blocked", c: scenery.c, r: scenery.r, w: scenery.w, h: scenery.h, reason: "scenery", label: scenery.label };
+      return { kind: "blocked", c: scenery.c, r: scenery.r, w: scenery.w, h: scenery.h, reason: "scenery", label: scenery.label, sceneryKind: scenery.kind };
     }
     if (terrain === "path") return { kind: "blocked", c, r, w: 1, h: 1, reason: "path", label: "Enemy Path" };
     if (terrain === "river") return { kind: "blocked", c, r, w: 1, h: 1, reason: "river", label: "River" };

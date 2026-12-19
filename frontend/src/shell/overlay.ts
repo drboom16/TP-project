@@ -4,22 +4,26 @@ export interface OverlayActions {
   onEndless: () => void;
 }
 
-export function showTitle(actions: OverlayActions): void {
+export function showTitle(actions: OverlayActions, playerName = "Commander"): void {
   const root = overlayRoot();
   root.hidden = false;
   root.innerHTML = `
     <div class="overlay-card">
       <h2>Blitz Defence</h2>
       <p>Hold the road to London. Build guns and plants, then start each wave.</p>
-      <label>Commander <input id="player-name" maxlength="40" value="Commander" /></label>
+      <label>Commander <input id="player-name" maxlength="40" /></label>
       <button type="button" class="cta" data-overlay="start">Start game</button>
     </div>
   `;
-  root.querySelector("[data-overlay=start]")?.addEventListener("click", () => {
-    const input = root.querySelector<HTMLInputElement>("#player-name");
-    const name = input?.value.trim() || "Commander";
-    actions.onStart(name);
-  });
+  const input = root.querySelector<HTMLInputElement>("#player-name");
+  const start = () => actions.onStart(input?.value.trim() || "Commander");
+  if (input) {
+    input.value = playerName;
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") start();
+    });
+  }
+  root.querySelector("[data-overlay=start]")?.addEventListener("click", start);
 }
 
 export function hideOverlay(): void {
