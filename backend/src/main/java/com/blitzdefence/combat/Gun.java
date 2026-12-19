@@ -1,10 +1,13 @@
 package com.blitzdefence.combat;
 
 import com.blitzdefence.config.GameConfig;
+import com.blitzdefence.economy.Cost;
 import com.blitzdefence.economy.ResourceBank;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -22,24 +25,28 @@ import java.util.Optional;
  */
 public class Gun implements Upkeepable {
 
-    private final String typeId;
-    private final int damage;
-    private final double reloadSeconds;
+    private String typeId;
+    private int damage;
+    private double reloadSeconds;
     private final int rangeTiles;
     private final double positionTiles;
     private double cooldownRemaining;
-    private Upkeepable gunType;
+    private int upkeep;
+
+    private final Map<String, Integer> upgradeLevels = new HashMap<>();
 
     /** Build a gun from its config spec, placed at {@code positionTiles} along the corridor. */
     public Gun(GameConfig.GunSpec spec, double positionTiles) {
-        this(spec.id(), spec.damage(), spec.reloadSeconds(), spec.rangeTiles(), positionTiles);
-        if (spec.id() == "light") {
-            this.gunType = new LightGun();
-        } else if (spec.id() == "standard") {
-            this.gunType = new StandardGun();
-        } else {
-            this.gunType = new HeavyGun();
+        if (spec.damage() <= 0) {
+            throw new IllegalArgumentException("damage must be > 0, was " + damage);
         }
+        typeId = spec.id();
+        damage = spec.damage();
+        reloadSeconds = spec.reloadSeconds();
+        rangeTiles = spec.rangeTiles();
+        this.positionTiles = positionTiles;
+        cooldownRemaining = 0;
+        upkeep = spec.upkeepCoal();
     }
 
     public Gun(String typeId, int damage, double reloadSeconds, int rangeTiles, double positionTiles) {
@@ -102,7 +109,35 @@ public class Gun implements Upkeepable {
     }
 
     public boolean upKeep(ResourceBank bank) {
-        return gunType.upKeep(bank);
+        try {
+            bank.spend(new Cost(0, 0, upkeep, 0));
+        }  catch (ResourceBank.InsufficientResourcesException e) {
+            return false;
+        }
+        return true;
+    }
+
+    public int getUpgradeLevel(String upgradeId) {
+        return upgradeLevels.getOrDefault(upgradeId, 0);
+    }
+
+    public void upgrade(ResourceBank bank, GameConfig.UpgradeSpec spec) {
+        int level = getUpgradeLevel(spec.id());
+
+        if (level >= spec.maxLevels()) {
+            throw new IllegalStateException("Max upgrade level reached");
+        }
+
+        try {
+            damage = (int) Math.round(damage * spec.damageMultiplierPerLevel());
+            reloadSeconds *= spec.reloadMultiplierPerLevel();
+            upkeep = (int) Math.round(upkeep * spec.upkeepMultiplierPerLevel());
+
+            upgradeLevels.put(spec.id(), level + 1);
+
+        } catch (ResourceBank.InsufficientResourcesException e) {
+            System.out.println("Not enough gold");
+        }
     }
 
     public String typeId() { return typeId; }

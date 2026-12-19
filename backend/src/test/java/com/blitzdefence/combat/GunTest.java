@@ -2,6 +2,8 @@ package com.blitzdefence.combat;
 
 import org.junit.jupiter.api.Test;
 
+import com.blitzdefence.config.GameConfig;
+
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,7 +17,7 @@ class GunTest {
 
     // Standard QF 3.7-inch: 10 damage, 3s reload, range 4, placed at tile 0.
     private Gun standardGun() {
-        return new Gun("standard", 10, 3.0, 4, 0.0);
+        return new Gun(GameConfig.defaults().guns().get(1), 0);
     }
 
     @Test
