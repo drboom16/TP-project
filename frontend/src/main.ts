@@ -2,7 +2,6 @@ import Phaser from "phaser";
 import { activeMap } from "./map/maps";
 import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
-import "./shell/shell.css";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -12,7 +11,10 @@ const config: Phaser.Types.Core.GameConfig = {
   backgroundColor: "#0E1A11",
   pixelArt: true,
   banner: false,
-  scale: { mode: Phaser.Scale.NONE },
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
   scene: [BootScene, GameScene],
 };
 

@@ -11,7 +11,7 @@ import {
 import type { GameConfig } from "../config/types";
 import { activeMap } from "../map/maps";
 import type { PlacedScenery } from "../map/types";
-import { ANCHORS, registerTextures } from "../render/sprites";
+import { ANCHORS, CANOPY_HEIGHT, registerTextures } from "../render/sprites";
 import { paintMap, paintRiverCells } from "../render/terrain";
 import { mountHud } from "../shell/hud";
 import { hideOverlay, showEnd, showTitle } from "../shell/overlay";
@@ -20,6 +20,7 @@ import {
   type Occupant,
   buildingSpec,
   gunCombat,
+  gunSpec,
   productionPreview,
 } from "../state/board";
 
@@ -52,6 +53,9 @@ interface Tracer {
 }
 
 const TILE = activeMap.tile;
+const AUTO_START_MS = 3000;
+/** Combat runs this many times faster than the config's real-time numbers, so "1×" doesn't drag. */
+const SIM_TIME_SCALE = 2;
 
 /** Battlefield: build on the grass, then fight each wave along the road. */
 export class GameScene extends Phaser.Scene {
@@ -67,7 +71,13 @@ export class GameScene extends Phaser.Scene {
   private riverMs = 0;
   private riverPhase = 0;
   private paused = false;
-  private speed: 1 | 2 = 1;
+  private speed: 1 | 2 | 5 = 1;
+  private auto = false;
+  /** performance.now() time at which the next wave auto-starts; real time, so game speed doesn't shorten it. */
+  private autoDeadline: number | null = null;
+  private autoShown: number | null = null;
+  private previewGunId: string | null = null;
+  private shownCleared = new Set<string>();
   private refreshHud: () => void = () => {};
   private sim: WaveSimState | null = null;
   private started = false;
@@ -92,21 +102,32 @@ export class GameScene extends Phaser.Scene {
       board: this.board,
       paused: () => this.paused,
       speed: () => this.speed,
+      auto: () => this.auto,
+      autoCountdown: () => this.autoSecondsLeft(),
       onPause: () => {
+        if (this.board.phase !== "wave") return;
         this.paused = !this.paused;
-        this.applyClock();
       },
       onSpeed: () => {
-        this.speed = this.speed === 1 ? 2 : 1;
-        this.applyClock();
+        this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 5 : 1;
+      },
+      onAuto: () => {
+        this.auto = !this.auto;
+        if (this.auto) this.scheduleAutoStart();
+        else this.cancelAutoStart();
       },
       onStartWave: () => {
         void this.startWave();
       },
+      onBuildAction: () => this.cancelAutoStart(),
+      onPreviewGun: (gunId) => {
+        if (gunId === this.previewGunId) return;
+        this.previewGunId = gunId;
+        this.drawSelection();
+      },
       onChange: () => this.syncFromBoard(),
     });
     this.refreshHud = hud.refresh;
-    this.applyClock();
     this.syncFromBoard();
     this.presentTitle();
 
@@ -115,6 +136,7 @@ export class GameScene extends Phaser.Scene {
       if (!this.started) return;
       const c = Math.floor(pointer.worldX / TILE);
       const r = Math.floor(pointer.worldY / TILE);
+      this.cancelAutoStart();
       this.board.select(c, r);
       this.syncFromBoard();
     });
@@ -122,10 +144,10 @@ export class GameScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     void time;
-    const step = delta * this.time.timeScale;
-    if (step <= 0) return;
-    this.elapsed += step;
-    this.riverMs += step;
+    this.tickAutoStart();
+    // Scenery, plants and the river run on real time; only the fight follows pause/speed.
+    this.elapsed += delta;
+    this.riverMs += delta;
     if (this.riverMs >= 520) {
       this.riverMs = 0;
       this.riverPhase = (this.riverPhase + 1) % 4;
@@ -133,8 +155,9 @@ export class GameScene extends Phaser.Scene {
       this.groundTex.refresh();
     }
     for (const actor of this.actors) actor.tick?.(this.elapsed);
-    if (this.sim && this.board.phase === "wave" && !this.resolving) {
-      const events = tickWave(this.sim, activeMap.path, step / 1000);
+    const simStep = this.paused ? 0 : delta * this.speed * SIM_TIME_SCALE;
+    if (simStep > 0 && this.sim && this.board.phase === "wave" && !this.resolving) {
+      const events = tickWave(this.sim, activeMap.path, simStep / 1000);
       this.syncLiveBombers();
       this.collectShots(events);
       this.drawBeams();
@@ -154,7 +177,7 @@ export class GameScene extends Phaser.Scene {
       },
       onRestart: () => this.restartGame(),
       onEndless: () => this.continueEndless(),
-    });
+    }, this.playerName);
   }
 
   private async beginGame(name: string): Promise<void> {
@@ -174,6 +197,7 @@ export class GameScene extends Phaser.Scene {
   private restartGame(): void {
     this.sim = null;
     this.resolving = false;
+    this.cancelAutoStart();
     this.presentTitle();
     this.board.restart();
     this.syncFromBoard();
@@ -182,11 +206,45 @@ export class GameScene extends Phaser.Scene {
   private continueEndless(): void {
     this.board.continueEndless();
     hideOverlay();
+    this.scheduleAutoStart();
     this.syncFromBoard();
+  }
+
+  private scheduleAutoStart(): void {
+    if (!this.auto || !this.started || this.board.phase !== "build") return;
+    this.autoDeadline = performance.now() + AUTO_START_MS;
+    this.refreshHud();
+  }
+
+  private cancelAutoStart(): void {
+    if (this.autoDeadline === null) return;
+    this.autoDeadline = null;
+    this.autoShown = null;
+    this.refreshHud();
+  }
+
+  private autoSecondsLeft(): number | null {
+    if (this.autoDeadline === null) return null;
+    return Math.max(0, Math.ceil((this.autoDeadline - performance.now()) / 1000));
+  }
+
+  private tickAutoStart(): void {
+    const left = this.autoSecondsLeft();
+    if (left === null) return;
+    if (left === 0) {
+      this.autoDeadline = null;
+      this.autoShown = null;
+      void this.startWave();
+    } else if (left !== this.autoShown) {
+      this.autoShown = left;
+      this.refreshHud();
+    }
   }
 
   private async startWave(): Promise<void> {
     if (!this.started || this.board.phase !== "build") return;
+    this.autoDeadline = null;
+    this.autoShown = null;
     let wave;
     try {
       wave = await fetchWave(this.board.wave);
@@ -230,6 +288,8 @@ export class GameScene extends Phaser.Scene {
         onRestart: () => this.restartGame(),
         onEndless: () => this.continueEndless(),
       });
+    } else {
+      this.scheduleAutoStart();
     }
     this.resolving = false;
   }
@@ -261,10 +321,6 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private applyClock(): void {
-    this.time.timeScale = this.paused ? 0 : this.speed;
-  }
-
   private syncFromBoard(): void {
     if (this.seenRevision !== this.board.revision) {
       this.seenRevision = this.board.revision;
@@ -294,7 +350,11 @@ export class GameScene extends Phaser.Scene {
     this.tweens.killAll();
     for (const actor of this.actors) actor.root.destroy();
     this.actors = [];
-    for (const scenery of activeMap.scenery) this.addScenery(scenery);
+    for (const scenery of activeMap.scenery) {
+      if (!this.board.isCleared(scenery)) this.addScenery(scenery);
+      else if (!this.shownCleared.has(`${scenery.c},${scenery.r}`)) this.dustCloud(scenery);
+    }
+    this.shownCleared = new Set(this.board.cleared);
     this.board.occupants.forEach((unit, index) => {
       if (unit.kind === "gun") this.addGun(unit);
       else this.addPlant(unit, index);
@@ -311,15 +371,22 @@ export class GameScene extends Phaser.Scene {
     const homeX = item.c * TILE;
     const homeY = item.r * TILE;
     const root = this.add.container(homeX, homeY);
-    const image = this.add.image(0, 0, `${item.kind}-${item.variant}`).setOrigin(0, 0);
+    const key = `${item.kind}-${item.variant}`;
+    const image = this.add.image(0, 0, key).setOrigin(0, 0);
     if (item.drawScale !== 1) image.setScale(item.drawScale);
     root.add(image);
     root.setDepth(layerDepth(item.r, item.h, item.kind === "peak" ? 1 : item.kind === "crag" ? 2 : item.kind === "bush" ? 3 : 4));
     const actor: Actor = { role: "scenery", c: item.c, r: item.r, root, cx: homeX + (item.w * TILE) / 2, cy: homeY + item.h * TILE - 8 };
-    if (item.kind === "tree" || item.kind === "bush") {
+    const canopyHeight = CANOPY_HEIGHT[key];
+    if ((item.kind === "tree" || item.kind === "bush") && canopyHeight) {
+      // Two crops of one texture: the trunk stays planted while the canopy sways above it.
+      const canopy = this.add.image(0, 0, key).setOrigin(0, 0).setScale(image.scaleX, image.scaleY);
+      canopy.setCrop(0, 0, canopy.width, canopyHeight);
+      image.setCrop(0, canopyHeight, image.width, image.height - canopyHeight);
+      root.add(canopy);
       const sway = item.kind === "tree" ? 1.5 : 1;
       actor.tick = (elapsed) => {
-        root.x = homeX + Math.sin(elapsed / 520 + item.c) * sway;
+        canopy.x = Math.sin(elapsed / 520 + item.c) * sway;
       };
     }
     this.actors.push(actor);
@@ -331,11 +398,16 @@ export class GameScene extends Phaser.Scene {
     const root = this.add.container(unit.c * TILE, unit.r * TILE);
     const pit = this.add.image(0, 0, "gun-pit").setOrigin(0, 0);
     const barrel = this.add.image(ANCHORS.barrel.x, ANCHORS.barrel.y, `barrel-${unit.specId}`).setOrigin(0.5, 1);
+    // Improved munitions lengthen the barrel and give it a brass finish.
+    barrel.setScale(1, 1 + 0.2 * unit.munitions);
+    if (unit.munitions > 0) barrel.setTint(unit.munitions >= 2 ? 0xffc46b : 0xffe0a8);
     const rim = this.add.graphics();
     rim.lineStyle(2, dry ? 0xc94a42 : 0x88c999, 1);
     rim.strokeCircle(TILE / 2, TILE / 2, 15);
     const lock = this.add.image(6, 6, "lock-dot").setOrigin(0, 0).setVisible(false);
     root.add([pit, barrel, rim, lock]);
+    this.addPips(root, unit.crew, 0xe6b34b, 1, 34);
+    this.addPips(root, unit.munitions, 0xef4444, 40 - unit.munitions * 7, 34);
     root.setDepth(layerDepth(unit.r, 1, 6));
     const actor: Actor = {
       role: "gun",
@@ -366,24 +438,22 @@ export class GameScene extends Phaser.Scene {
       cx: unit.c * TILE + TILE / 2,
       cy: unit.r * TILE + TILE / 2,
     };
+    // Each efficiency level makes the plant visibly work faster.
+    const pace = 1 + 0.35 * unit.efficiency;
 
     if (spec.id === "farm") {
-      const primary = this.add.image(0, 0, "plant-farm").setOrigin(0, 0);
-      const sway = this.add.image(0, 0, "plant-farm-b").setOrigin(0, 0);
+      const mill = this.add.image(0, 0, "plant-farm").setOrigin(0, 0);
       const vane = this.add.image(ANCHORS.vane.x, ANCHORS.vane.y, "vane").setOrigin(0.5, 0.5);
-      root.add([primary, sway, vane]);
+      root.add([mill, vane]);
       actor.tick = (elapsed) => {
-        const frame = Math.floor(elapsed / 700) % 2 === 1;
-        primary.setVisible(!frame);
-        sway.setVisible(frame);
-        vane.rotation = elapsed / 480;
+        vane.rotation = (elapsed * pace) / 900;
       };
     } else if (spec.id === "coal_mine") {
       const mine = this.add.image(0, 0, "plant-coal").setOrigin(0, 0);
       const cart = this.add.image(8, ANCHORS.cart.y, "cart").setOrigin(0, 0.5);
       root.add([mine, cart]);
       actor.tick = (elapsed) => {
-        const t = (elapsed % 1600) / 1600;
+        const t = ((elapsed * pace) % 1600) / 1600;
         const ping = t < 0.5 ? t * 2 : (1 - t) * 2;
         cart.x = 6 + ping * 16;
       };
@@ -394,27 +464,58 @@ export class GameScene extends Phaser.Scene {
       root.add([mill, fireA, fireB]);
       let nextSmoke = 400 + index * 200;
       actor.tick = (elapsed) => {
-        const hot = Math.floor(elapsed / 180) % 2 === 1;
+        const hot = Math.floor((elapsed * pace) / 180) % 2 === 1;
         fireA.setVisible(!hot);
         fireB.setVisible(hot);
         if (elapsed >= nextSmoke) {
-          nextSmoke = elapsed + 700;
+          nextSmoke = elapsed + 700 / pace;
           this.puff(root.x + ANCHORS.stack.x, root.y + ANCHORS.stack.y, 0xd6d3d1);
           this.puff(root.x + 28, root.y + ANCHORS.stack.y, 0xd6d3d1);
         }
       };
     } else {
       const refinery = this.add.image(0, 0, "plant-gold").setOrigin(0, 0);
-      root.add(refinery);
+      const ingot = this.add.image(4, 30, "ingot").setOrigin(0, 0.5);
+      const glint = this.add.image(0, 0, "glint").setOrigin(0.5, 0.5);
+      root.add([refinery, ingot, glint]);
+      const glintSpots = [{ x: 12, y: 8 }, { x: 26, y: 12 }, { x: 18, y: 16 }, { x: 30, y: 6 }];
       let nextSteam = 300 + index * 200;
       actor.tick = (elapsed) => {
+        const t = ((elapsed * pace) % 1400) / 1400;
+        ingot.x = 2 + t * 28;
+        ingot.setAlpha(t < 0.1 ? t * 10 : t > 0.9 ? (1 - t) * 10 : 1);
+        const beat = Math.floor((elapsed * pace) / 450);
+        const spot = glintSpots[(beat + index) % glintSpots.length];
+        glint.setPosition(spot.x, spot.y).setVisible(((elapsed * pace) % 450) < 220);
         if (elapsed >= nextSteam) {
-          nextSteam = elapsed + 500;
+          nextSteam = elapsed + 500 / pace;
           this.puff(root.x + ANCHORS.steam.x, root.y + ANCHORS.steam.y, 0xfde68a);
         }
       };
     }
+    this.addPips(root, unit.efficiency, 0x6ee787, 1, 33);
     this.actors.push(actor);
+  }
+
+  /** A row of small level markers on an outlined plate, so they read as UI rather than sprite art. */
+  private addPips(root: Phaser.GameObjects.Container, count: number, color: number, x: number, y: number): void {
+    if (count <= 0) return;
+    const pips = this.add.graphics();
+    pips.fillStyle(0xede6d6, 1);
+    pips.fillRect(x - 1, y - 1, count * 7 + 2, 8);
+    pips.fillStyle(0x1a120c, 1);
+    pips.fillRect(x, y, count * 7, 6);
+    pips.fillStyle(color, 1);
+    for (let i = 0; i < count; i++) pips.fillRect(x + 1 + i * 7, y + 1, 5, 4);
+    root.add(pips);
+  }
+
+  private dustCloud(item: PlacedScenery): void {
+    for (let i = 0; i < 6; i++) {
+      const x = item.c * TILE + Math.random() * item.w * TILE;
+      const y = item.r * TILE + Math.random() * item.h * TILE;
+      this.puff(x, y, 0xc4b7a6);
+    }
   }
 
   private addLiveBomber(bomberId: number): void {
@@ -489,7 +590,7 @@ export class GameScene extends Phaser.Scene {
     const desired = target
       ? Phaser.Math.Angle.Between(gun.cx, gun.cy, target.cx, target.cy) + Math.PI / 2
       : Math.sin(elapsed / 700 + gun.c) * 0.45;
-    gun.barrel.rotation = Phaser.Math.Angle.RotateTo(gun.barrel.rotation, desired, 0.08);
+    gun.barrel.rotation = Phaser.Math.Angle.RotateTo(gun.barrel.rotation, desired, Math.min(0.4, 0.08 * this.speed));
     gun.lock?.setVisible(target !== undefined);
   }
 
@@ -558,19 +659,16 @@ export class GameScene extends Phaser.Scene {
   private showProduction(): void {
     const colors: Record<string, string> = {
       GOLD: "#E6B34B",
-      STEEL: "#EDE6D6",
-      COAL: "#D6D3D1",
+      STEEL: "#BFDBFE",
+      COAL: "#A8A29E",
       FOOD: "#6EE787",
     };
     for (const yielded of this.board.lastYields) {
       const plant = this.actors.find((actor) => actor.role === "plant" && actor.c === yielded.c && actor.r === yielded.r);
       if (!plant || yielded.amount <= 0) continue;
-      this.floatText(
-        plant.cx,
-        plant.cy - 18,
-        `+${Math.round(yielded.amount).toLocaleString("en-US")} ${yielded.resource}`,
-        colors[yielded.resource] ?? "#EDE6D6",
-      );
+      // Short labels fit one tile, so neighbouring plants don't overlap; colour matches the top-bar resource.
+      const amount = yielded.amount >= 1000 ? `${Math.round(yielded.amount / 100) / 10}k` : String(Math.round(yielded.amount));
+      this.floatText(plant.cx, plant.cy - 18, `+${amount}`, colors[yielded.resource] ?? "#EDE6D6");
     }
   }
 
@@ -619,6 +717,13 @@ export class GameScene extends Phaser.Scene {
         this.overlay.strokeCircle(unit.c * TILE + TILE / 2, unit.r * TILE + TILE / 2, range);
       }
     }
+    if (selection.kind === "grass" && this.previewGunId) {
+      const range = gunSpec(this.board.config, this.previewGunId).rangeTiles * TILE;
+      this.overlay.fillStyle(0xe6b34b, 0.14);
+      this.overlay.lineStyle(2, 0xe6b34b, 0.9);
+      this.overlay.fillCircle(selection.c * TILE + TILE / 2, selection.r * TILE + TILE / 2, range);
+      this.overlay.strokeCircle(selection.c * TILE + TILE / 2, selection.r * TILE + TILE / 2, range);
+    }
     if (selection.kind !== "none") {
       this.overlay.lineStyle(2, 0xe6b34b, 1);
       for (let dy = 0; dy < selection.h; dy++) {
@@ -636,7 +741,8 @@ export class GameScene extends Phaser.Scene {
       const width = actor.role === "base" ? 36 : 22;
       const ratio = Math.max(0, actor.hp / actor.maxHp);
       const x = actor.cx - width / 2;
-      const y = actor.cy - (actor.role === "base" ? 28 : 16);
+      // The base bar sits under the HQ so it doesn't cross the flag.
+      const y = actor.role === "base" ? actor.cy + 26 : actor.cy - 16;
       this.overlay.fillStyle(0x1a120c, 0.9);
       this.overlay.fillRect(x, y, width, 4);
       this.overlay.fillStyle(ratio > 0.4 ? 0x6ee787 : 0xc94a42, 1);

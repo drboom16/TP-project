@@ -50,6 +50,24 @@ describe("Board", () => {
     expect(game.phase).toBe("lost");
   });
 
+  it("clears a rock for gold so the tile becomes buildable, and restart puts it back", () => {
+    const game = board();
+    const rock = activeMap.scenery.find((item) => item.kind === "crag" && item.w === 1)!;
+    const peak = activeMap.scenery.find((item) => item.kind === "peak")!;
+    game.select(peak.c, peak.r);
+    expect(game.clearCost()).toBeNull();
+
+    game.select(rock.c, rock.r);
+    const gold = game.stock.gold;
+    game.clearScenery();
+    expect(game.stock.gold).toBe(gold - fallbackConfig.economyRules.clearSceneryGoldPerTile);
+    expect(game.selection.kind).toBe("grass");
+
+    game.restart();
+    game.select(rock.c, rock.r);
+    expect(game.selection.reason).toBe("scenery");
+  });
+
   it("wins after surviving wave 10, then can continue endless", () => {
     const game = board();
     game.wave = 10;

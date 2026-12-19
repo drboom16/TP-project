@@ -7,14 +7,17 @@
 
 html, body {
   margin: 0;
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
   background: #0e1a11;
   color: #ede6d6;
   font-family: "Courier Prime", "Courier New", monospace;
 }
 
+/* The whole game fits the window: bar and panel keep their size, the map scales into what is left. */
 #app {
-  width: 1280px;
+  width: min(1280px, 100vw);
+  height: 100vh;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -31,26 +34,25 @@ html, body {
   padding: 0 12px;
   border-bottom: 1px solid #3d5744;
   background: #192b1f;
+  white-space: nowrap;
 }
 
 #battlefield {
-  width: 1280px;
-  height: 720px;
-  flex: 0 0 720px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 720px;
   background: #0e1a11;
 }
 
 #battlefield canvas {
   display: block;
-  width: 1280px;
-  height: 720px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
 #command-panel {
-  height: 272px;
-  flex: 0 0 272px;
+  height: 236px;
+  flex: 0 0 236px;
   overflow: auto;
   background: #192b1f;
   border-top: 1px solid #3d5744;
@@ -88,6 +90,12 @@ button:disabled {
   cursor: default;
 }
 
+button.toggle-on {
+  color: #6ee787;
+  background: #072b12;
+  border-color: #6ee787;
+}
+
 .bar-left, .bar-right {
   display: flex;
   align-items: center;
@@ -110,6 +118,7 @@ button:disabled {
 
 .badge-build, .tag { color: #6ee787; background: #072b12; }
 .badge-live { color: #ffdad6; background: #4a1c1a; border-color: #8c2620; }
+.tag.tag-warn { color: #ffdad6; background: #4a1c1a; border-color: #8c2620; }
 
 .pill {
   font-size: 14px;
@@ -122,8 +131,42 @@ button:disabled {
 }
 
 .pill.gold { color: #e6b34b; }
+.pill.steel { color: #bfdbfe; }
+.pill.coal { color: #a8a29e; }
 .pill.food { color: #6ee787; }
 .pill span { margin-right: 6px; }
+
+/* Label stacked above value keeps the bar on one row. */
+.pill, .stat {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 16px;
+}
+.pill span, .stat span { margin-right: 0; font-size: 11px; letter-spacing: 0.06em; opacity: 0.85; }
+
+#command-bar { position: relative; z-index: 10; }
+
+[data-tip] { position: relative; cursor: help; }
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  width: 280px;
+  padding: 8px 10px;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #ede6d6;
+  background: #0e1a11;
+  border: 1px solid #3d5744;
+  border-radius: 4px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  z-index: 30;
+}
 
 .stat { font-size: 14px; letter-spacing: 0.04em; }
 

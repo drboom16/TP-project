@@ -98,7 +98,8 @@ public record GameConfig(
     public record EconomyRules(
             double scrapRefundFraction,
             double destroyedLineGunRefundFraction,
-            double farmOutputFactorWhenNoCoal
+            double farmOutputFactorWhenNoCoal,
+            long clearSceneryGoldPerTile
     ) {}
 
     // ----- The actual spec numbers --------------------------------------------------------
@@ -144,7 +145,7 @@ public record GameConfig(
                 scriptedWaves(),
                 new EndlessScaling(0.10, 11),
                 new RepairCost(10_000, 10_000, 10_000, 10_000),
-                new EconomyRules(0.50, 0.50, 0.25)
+                new EconomyRules(0.50, 0.50, 0.25, 150)
         );
     }
 

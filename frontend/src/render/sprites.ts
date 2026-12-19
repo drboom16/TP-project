@@ -5,7 +5,7 @@ import { canvasFromGrid, rows } from "./grid";
 /** Where moving parts sit inside a 40×40 tile. */
 export const ANCHORS = {
   barrel: { x: 20, y: 24 },
-  vane: { x: 20, y: 10 },
+  vane: { x: 20, y: 9 },
   cart: { y: 28 },
   fire: { x: 8, y: 12 },
   stack: { x: 8, y: 2 },
@@ -14,6 +14,18 @@ export const ANCHORS = {
 
 const LEAF = { g: "#2F7D3A", G: "#58A84A", t: "#6B4423", T: "#C4B7A6", c: "#C46A3A", C: "#E28A4A" };
 const ROCK = { w: "#F8FAFC", s: "#CBD5E1", r: "#9CA3AF", R: "#4B5563", d: "#374151", g: "#166534" };
+
+/** Texture pixels from the top of each tree/bush that sway in the wind; the rest stays planted. */
+export const CANOPY_HEIGHT: Record<string, number> = {
+  "tree-oak": 20,
+  "tree-birch": 20,
+  "tree-beech": 20,
+  "tree-pine": 28,
+  "bush-hedge": 24,
+  "bush-bramble": 24,
+  "bush-wildflower": 24,
+  "bush-fern": 28,
+};
 
 function add(scene: Phaser.Scene, key: string, canvas: HTMLCanvasElement): void {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -31,7 +43,7 @@ const GLYPHS: Record<string, string[]> = {
   Q: [".##.", "#..#", "#..#", ".##.", "...#"],
 };
 
-/** Compact London bunker. The flag is an RAF fin flash: red, white, blue. */
+/** Compact London bunker flying a Union Jack. */
 function hqCanvas(): HTMLCanvasElement {
   const scale = 4;
   const cols = 16;
@@ -63,9 +75,9 @@ function hqCanvas(): HTMLCanvasElement {
   };
 
   for (let y = 0; y < 6; y++) px(6, y, "#6B5428");
-  rect(7, 0, 2, 5, "#B91C1C");
-  rect(9, 0, 2, 5, "#F8FAFC");
-  rect(11, 0, 2, 5, "#1D4ED8");
+  const flag = ["WBBRBBW", "BWBRBWB", "RRRRRRR", "BWBRBWB", "WBBRBBW"];
+  const flagColors: Record<string, string> = { R: "#C8102E", W: "#F8FAFC", B: "#012169" };
+  flag.forEach((line, fy) => [...line].forEach((bit, fx) => px(7 + fx, fy, flagColors[bit])));
 
   rect(0, 6, cols, rows - 6, "#E6B34B");
   rect(1, 7, cols - 2, rows - 8, "#C4A574");
@@ -334,39 +346,34 @@ export function registerTextures(scene: Phaser.Scene): void {
     dddddddddd
   `, 4, { d: "#6B4423", D: "#8B5A2B" });
 
+  // A windmill tower; its sails are a separate sprite rotated in the scene.
   gridTexture(scene, "plant-farm", `
-    ....ww....
-    ...wwww...
-    ..wwwwww..
-    ..wwwwww..
-    yyyyyyyyyy
-    yYYYYYYYYy
-    yyyyyyyyyy
-    .yyyyyyyy.
+    ....RR....
+    ...RRRR...
+    ...ccss...
+    ...ccss...
+    ..cccsss..
+    ..ccddss..
+    ..ccddss..
+    .ccccssss.
+    cccccsssss
     ..........
-    ..........
-  `, 4, { y: "#EAB308", Y: "#FDE047", w: "#F8FAFC" });
+  `, 4, { R: "#7C2D12", c: "#E7DCC4", s: "#C4B7A6", d: "#451A03" });
 
-  gridTexture(scene, "plant-farm-b", `
-    ....ww....
-    ...wwww...
-    ..wwwwww..
-    ..wwwwww..
-    .yyyyyyyy.
-    yyYYYYYYyy
-    yyyyyyyyyy
-    yyyyyyyyyy
-    ..........
-    ..........
-  `, 4, { y: "#EAB308", Y: "#FDE047", w: "#F8FAFC" });
-
+  // Four pinwheel sails around a hub; rotated in the scene.
   gridTexture(scene, "vane", `
-    ..y..
-    ..y..
-    yyyyy
-    ..y..
-    ..y..
-  `, 2, { y: "#E6B34B" });
+    ...wwb.....
+    ...wwb.....
+    ...wwb.....
+    ...wwb.wwww
+    .....b.wwww
+    bbbbbhbbbbb
+    wwww.b.....
+    wwww.bww...
+    .....bww...
+    .....bww...
+    .....bww...
+  `, 2, { w: "#F8FAFC", b: "#78350F", h: "#1C1917" });
 
   gridTexture(scene, "plant-coal", `
     ....yy....
@@ -426,6 +433,17 @@ export function registerTextures(scene: Phaser.Scene): void {
     .ssssssss.
     ..........
   `, 4, { b: "#A16207", Y: "#FDE047", s: "#78350F" });
+
+  gridTexture(scene, "glint", `
+    .w.
+    www
+    .w.
+  `, 2, { w: "#FFFFFF" });
+
+  gridTexture(scene, "ingot", `
+    yYYy
+    yyyy
+  `, 2, { y: "#CA8A04", Y: "#FDE047" });
 
   gridTexture(scene, "bomber-light", `
     ....dd....
